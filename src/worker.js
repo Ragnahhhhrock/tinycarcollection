@@ -49,14 +49,15 @@ async function scan(req, env) {
 
 async function api(req, env, url) {
   const path = url.pathname.slice(4), db = env.DB;
+  // Before the passcode check, so the collection is in place as soon as the app is deployed
+  ready ||= setup(db).catch((e) => { ready = null; throw e; });
+  await ready;
   if (!env.APP_PASSCODE) return json({ error: 'setup' }, 503);
   const given = req.headers.get('x-passcode') || '';
   if (!(await same(given, env.APP_PASSCODE))) {
     if (env.LIMITER && !(await env.LIMITER.limit({ key: 'login:' + req.headers.get('cf-connecting-ip') })).success) return json({ error: 'slow_down' }, 429);
     return json({ error: 'passcode' }, 401);
   }
-  ready ||= setup(db).catch((e) => { ready = null; throw e; });
-  await ready;
 
   if (path === '/items' && req.method === 'GET') {
     const { results } = await db.prepare('SELECT items.*, scans.item_id IS NOT NULL AS has_scan FROM items LEFT JOIN scans ON scans.item_id = items.id').all();

@@ -27,3 +27,9 @@ The database (`tinycarcollection`, D1) already exists and is named in `wrangler.
 
 ## Credits
 Release details and pictures come from Hot Wheels Wiki contributors. Pictures are loaded from the wiki, not copied here. This is a personal project, not connected with Mattel.
+
+## Look
+
+The "Number Plate" design: each car leads with its card number on a blue plate. Tokens are at the top of `public/style.css`. Type is Saira and Saira Condensed (SIL Open Font License), served from `public/fonts`.
+
+`python3 tools/images.py` redraws the share images (`og-image.png` 1200×630, `og-square.png` 1200×1200) using the 3D model.

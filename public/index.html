@@ -3,22 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Tiny Car Collection</title>
-<meta name="description" content="Snap a carded 1:64 car and it's identified and added to your collection.">
+<title>Tiny Car Collection: scan and catalogue 1:64 cars</title>
+<meta name="description" content="Photograph a carded 1:64 car and it reads the card, finds the exact release and tells you if you already own it.">
+<link rel="canonical" href="https://tinycarcollection.malgordon.com/">
+<meta name="author" content="Malcolm Gordon">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#17324d">
+<meta name="application-name" content="Tiny Car Collection">
+<meta name="apple-mobile-web-app-title" content="Tiny Cars">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0b3a82">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tiny Car Collection">
+<meta property="og:locale" content="en_AU">
+<meta property="og:url" content="https://tinycarcollection.malgordon.com/">
+<meta property="og:title" content="Tiny Car Collection">
+<meta property="og:description" content="Photograph a carded 1:64 car and it reads the card, finds the exact release and tells you if you already own it.">
+<meta property="og:image" content="https://tinycarcollection.malgordon.com/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Blue number plate reading 2025, 157, above a dark grey toy pickup with gold stripes, next to the words Tiny Car Collection">
+<meta property="og:image" content="https://tinycarcollection.malgordon.com/og-square.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="1200">
+<meta property="og:image:alt" content="Blue number plate reading 2025, 157, above a dark grey toy pickup with gold stripes, next to the words Tiny Car Collection">
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Tiny Car Collection">
+<meta name="twitter:description" content="Photograph a carded 1:64 car and it reads the card, finds the exact release and tells you if you already own it.">
+<meta name="twitter:image" content="https://tinycarcollection.malgordon.com/og-image.png">
+<meta name="twitter:image:alt" content="Blue number plate reading 2025, 157, above a dark grey toy pickup with gold stripes, next to the words Tiny Car Collection">
+
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
+<link rel="preload" href="/fonts/saira-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Tiny Car Collection", "url": "https://tinycarcollection.malgordon.com/", "description": "Photograph a carded 1:64 car and it reads the card, finds the exact release and tells you if you already own it.", "image": "https://tinycarcollection.malgordon.com/og-image.png", "applicationCategory": "LifestyleApplication", "operatingSystem": "Any", "browserRequirements": "Requires JavaScript", "inLanguage": "en-AU", "author": {"@type": "Person", "name": "Malcolm Gordon", "url": "https://malgordon.com"}}</script>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="top"><h1>Tiny Car Collection</h1><p id="tally" aria-live="polite"></p></header>
-<main id="main"></main>
+<main id="main"><noscript><p class="empty">Tiny Car Collection needs JavaScript turned on.</p></noscript></main>
 <nav class="bar" id="nav" hidden aria-label="Main">
-  <button data-go="cars"><svg viewBox="0 0 24 24"><path d="M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z"/></svg>Cars</button>
-  <button data-go="scan" class="snap"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>Scan</button>
-  <button data-go="model"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button>
+  <button data-go="cars">Cars</button>
+  <button data-go="scan" class="snap">Scan a car</button>
+  <button data-go="model">3D</button>
 </nav>
 <dialog id="sheet" aria-label="Car details"></dialog>
 <div id="toast" role="status"></div>
