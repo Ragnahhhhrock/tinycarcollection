@@ -1,6 +1,8 @@
 import { VIEWS, totals, family, make, model, popularMakes, popularModels, day } from '/groups.js';
 import { shrink } from '/photo.js';
 import { slug, has3d } from '/slug.js';
+import { find, carPath, listPath, carTitle, listTitle } from '/paths.js';
+import { shareRow } from '/share.js';
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main'), sheet = $('#sheet');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,7 +51,7 @@ async function load() {
     if (e.message === 'offline' && saved) { cars = JSON.parse(saved); owner = !!code; offline = true; } else throw e;
   }
 }
-function tally() { $('#tally').textContent = cars.length ? `${sum(own())} cars${offline ? ' (offline copy)' : ''}` : ''; }
+function tally() { $('#sharetop').hidden = !cars.length; $('#tally').textContent = cars.length ? `${sum(own())} cars${offline ? ' (offline copy)' : ''}` : ''; }
 
 // Runs a change for the owner; anyone else is asked for the passcode first, then it carries on
 const asOwner = (fn) => { if (owner) return fn(); if (sheet.open) sheet.close(); gate('', fn); scrollTo(0, 0); };
@@ -101,15 +103,15 @@ function list() {
 // Tap menus for makes and models. The counts follow whichever tab is open.
 function menus() {
   if (filter === 'gone') { mk = md = ''; return ''; }
-  const pool = shown(true), keepOn = (l, on) => (on && !l.some((x) => x.name === on) ? [{ name: on, n: 0 }, ...l] : l);
-  const row = (key, all, l, on) => `<div class="menu" data-menu="${key}" role="group" aria-label="${all}"><button data-pick="" aria-pressed="${!on}">${all}</button>${keepOn(l, on).map((x) => `<button data-pick="${esc(x.name)}" aria-pressed="${x.name === on}">${esc(x.name)} <b>${x.n}</b></button>`).join('')}</div>`;
+  const pool = shown(true), keepOn = (key, l, on) => (on && !l.some((x) => x.name === on) ? [{ name: on, n: sum(pool.filter((c) => (key === 'make' ? make(c) : model(c)) === on)) }, ...l] : l);
+  const row = (key, all, l, on) => `<div class="menu" data-menu="${key}" role="group" aria-label="${all}"><button data-pick="" aria-pressed="${!on}">${all}</button>${keepOn(key, l, on).map((x) => `<button data-pick="${esc(x.name)}" aria-pressed="${x.name === on}">${esc(x.name)} <b>${x.n}</b></button>`).join('')}</div>`;
   return `<div class="menus">${row('make', 'All makes', popularMakes(pool), mk)}${row('model', mk ? `All ${esc(mk)}` : 'All models', popularModels(pool, mk), md)}</div>`;
 }
 function pickMenu(e) {
   const b = e.target.closest('button'); if (!b) return;
   const key = b.closest('.menu').dataset.menu, v = b.dataset.pick, x = [...main.querySelectorAll('.menu')].map((m) => m.scrollLeft), y = scrollY;
   if (key === 'make') { mk = mk === v ? '' : v; md = ''; x[1] = 0; } else md = md === v ? '' : v;
-  carsView(); main.querySelectorAll('.menu').forEach((m, i) => { m.scrollLeft = x[i]; }); scrollTo(0, y);
+  carsView(); sync(); main.querySelectorAll('.menu').forEach((m, i) => { m.scrollLeft = x[i]; }); scrollTo(0, y);
   [...main.querySelectorAll(`[data-menu=${key}] button`)].find((n) => n.dataset.pick === v)?.focus({ preventScroll: true });
 }
 function carsView() {
@@ -163,22 +165,54 @@ function csv() {
 }
 
 function openSheet(html) { if (sheet.contains(toastEl)) document.body.append(toastEl); sheet.innerHTML = `<div class="sheet"><button class="close" aria-label="Close">×</button>${html}</div>`; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; $('.close', sheet).onclick = () => sheet.close(); }
-sheet.addEventListener('close', () => document.body.append(toastEl));
+sheet.addEventListener('close', () => { document.body.append(toastEl); openId = ''; if (history.state?.car) { skip = true; history.back(); } else sync(); });
+
+/* ---------- addresses and sharing ---------- */
+// The address bar follows what's on screen, so it can always be copied. Opening a car adds a step, so Back closes it.
+let openId = '', skip = false;
+const carOf = (id) => cars.find((c) => c.id === id);
+const makeOf = () => mk || (md ? make(cars.find((c) => model(c) === md) || {}) : '');
+const listed = () => own().filter((c) => (!mk || make(c) === mk) && (!md || model(c) === md));
+function here() { const c = sheet.open && carOf(openId); return c ? carPath(c, cars) : view === 'cars' ? listPath(makeOf(), md) : '/'; }
+function sync(push = false) {
+  const p = here(), c = sheet.open && carOf(openId);
+  document.title = c ? `${carTitle(c)} | Tiny Car Collection` : view === 'cars' && (mk || md) ? `${[mk, md].filter(Boolean).join(' ')} | Tiny Car Collection` : 'Tiny Car Collection';
+  if (push) history.pushState({ car: true }, '', p); else if (p !== location.pathname) history.replaceState(history.state?.car && c ? { car: true } : null, '', p);
+}
+function route() {
+  const hit = find(location.pathname, cars), car = hit?.car;
+  if (!car) { mk = hit?.make || ''; md = hit?.model || ''; group = null; filter = 'all'; q = ''; }
+  if (sheet.open && !car) { openId = ''; sheet.close(); }
+  if (car) openId = car.id;
+  const path = location.pathname, state = history.state;
+  go('cars'); if (car) { history.replaceState(state, '', path); open(car.id, false); }
+}
+addEventListener('popstate', () => { if (skip) { skip = false; return sync(); } if (cars.length) route(); });
+const shareCar = (c) => ({ url: location.origin + carPath(c, cars), text: `${carTitle(c)}, in Malcolm's Tiny Car Collection`, image: `${location.origin}${has3d(c) ? `/models/${c.id}.jpg` : '/og-image.png'}` });
+function shareList() {
+  const m = view === 'cars' ? makeOf() : '', d = view === 'cars' ? md : '', l = m ? listed() : own(), face = m && [...l].sort(SORT.bought).find(has3d);
+  return { url: location.origin + listPath(m, d), text: `${m ? `${listTitle(sum(l), m, d)} in ` : ''}Malcolm's Tiny Car Collection${m ? '' : `: ${sum(l)} cars`}`, image: `${location.origin}${face ? `/models/${face.id}.jpg` : '/og-image.png'}` };
+}
+function shareSheet(s) { openSheet(`<div class="body"><h2>Share</h2><p class="what">${esc(s.text)}<br><span>${esc(s.url.replace('https://', ''))}</span></p>${shareRow(s)}</div>`); }
+$('#sharetop').onclick = () => shareSheet(shareList());
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
 
-function open(id) {
+function open(id, step = true) {
   const c = cars.find((x) => x.id === id); if (!c) return;
+  const again = sheet.open && openId === id; openId = id;
   const rows = [[c.bought_by ? 'Owned by' : 'Bought', day(c.bought)], ['Removed', c.gone ? `${c.gone}, ${day(c.gone_at)}` : ''], ['Card number', c.num ? `${c.num}/${c.total}` : ''], ['Series', [c.series, c.series_no].filter(Boolean).join(', ')], ['Colour', c.wiki_colour || c.colour], ['Decoration', c.decoration], ['Wheels', c.wheels], ['Windows', c.windows], ['Interior', c.interior], ['Base', c.base], ['Designer', c.designer], ['First released in', c.debut], ['Casting made', c.produced], ['Made in', c.country], ['Release code', c.toy], ['Exclusive to', c.exclusive]].filter((r) => r[1]);
   openSheet(`${pic(c, 640)}<div class="body"><div class="id">${plate(c, 'big')}<div><h2>${esc(c.name)}</h2><p>${esc([c.colour, c.type !== 'Mainline' ? c.type : ''].filter(Boolean).join(', '))}</p>${c.hunt ? `<span class="tag hunt">${HUNT[c.hunt]}</span>` : ''}</div></div>
   ${OWN.test(c.id) ? `<figure class="own"><img alt="My photo of ${esc(c.name)}" src="/cars/${c.id}.webp"><figcaption class="credit">My photo</figcaption></figure>` : ''}
   ${c.check_note ? `<div class="ask">${esc(c.check_note)}${owner ? '<br><button id="ok">It\'s right</button>' : ''}</div>` : ''}
   ${c.qty ? `<div class="qty"><button aria-label="Remove one" id="less">−</button><output>${c.qty}</output><button aria-label="One more" id="plus">+</button><span>in the collection</span></div>
   <div class="two"><button class="btn bad" id="del">${c.qty > 1 ? 'Remove one' : 'Remove from collection'}</button><button class="btn" id="edit">Edit details</button></div>` : `<div class="stack"><button class="btn go" id="back">Put back in collection</button><button class="btn quiet bad" id="wipe">Delete for good</button></div>`}
+  <h3 class="sharehead">Share this car</h3>${shareRow(shareCar(c))}
   <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><div id="own"></div>
   ${owner ? `<label>Your note<input id="note" maxlength="300" value="${esc(c.note)}" placeholder="Where you got it, what you paid"></label>` : ''}
   <div class="stack">${has3d(c) ? '<button class="btn go" id="see3d">Explore in 3D</button>' : ''}${c.page ? `<a class="btn" target="_blank" rel="noopener" href="https://hotwheels.fandom.com/wiki/${esc(c.page)}">Open wiki page</a>` : ''}</div>
   ${c.image ? '<p class="credit" style="margin-top:12px">Picture and details: Hot Wheels Wiki contributors.</p>' : ''}</div>`);
-  if ($('#see3d')) $('#see3d').onclick = () => { sheet.close(); modelId = c.id; go('model'); };
+  sync(step && !again);
+  if ($('#see3d')) $('#see3d').onclick = () => { modelId = c.id; openId = ''; go('model'); sheet.close(); };
   const on = (sel, fn) => { const e = $(sel, sheet); if (e) e.onclick = () => asOwner(fn); };
   on('#less', () => removeOne(c)); on('#del', () => removeOne(c)); on('#back', () => putBack(c));
   on('#plus', async () => { if (await change(c, { qty: c.qty + 1 })) { open(c.id); refresh(); } });
@@ -319,10 +353,7 @@ async function modelView() {
   const list = all.includes(c) ? all : [c, ...all], step = (n) => list[(list.indexOf(c) + n + list.length) % list.length].id, show = (id) => { modelId = id; go('model'); };
   main.innerHTML = `<div class="pick"><button id="prev" aria-label="Previous car">‹</button><select id="which" aria-label="Choose a car">${list.map((x) => `<option value="${esc(x.id)}" ${x === c ? 'selected' : ''}>${esc(x.name)}, ${esc(x.colour)}</option>`).join('')}</select><button id="next" aria-label="Next car">›</button></div><div id="host"><div class="stage"><p>Loading the model…</p></div></div><div class="panel"><button class="btn" id="share">Share this model</button><button class="btn quiet" id="details">Car details</button></div>`;
   $('#which').onchange = (e) => show(e.target.value); $('#prev').onclick = () => show(step(-1)); $('#next').onclick = () => show(step(1)); $('#details').onclick = () => open(c.id);
-  $('#share').onclick = async () => {
-    const url = `${location.origin}/3d/${slug(c)}`;
-    try { if (navigator.share) await navigator.share({ title: `${c.name} in 3D`, url }); else { await navigator.clipboard.writeText(url); toast('Link copied'); } } catch (e) { if (e.name !== 'AbortError') toast(url); }
-  };
+  $('#share').onclick = () => shareSheet({ url: `${location.origin}/3d/${slug(c)}`, text: `${carTitle(c)} in 3D`, image: `${location.origin}/models/${c.id}.jpg` });
   const host = $('#host');
   try { const m = await import('/viewer.js'); if (host.isConnected) stopModel = m.mount(host, c); } catch (e) { console.error(e); if (host.isConnected) host.innerHTML = '<p class="empty">The 3D model couldn\'t load. This needs a browser with WebGL.</p>'; }
 }
@@ -330,7 +361,7 @@ function go(v) {
   if (v !== 'cars') pruning = false;
   if (stopModel) { stopModel(); stopModel = null; }
   view = v; $('#nav').querySelectorAll('button').forEach((b) => (b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  ({ cars: carsView, totals: totalsView, scan: scanView, model: modelView })[v](); scrollTo(0, 0);
+  ({ cars: carsView, totals: totalsView, scan: scanView, model: modelView })[v](); scrollTo(0, 0); sync();
 }
 $('#nav').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go === 'cars') { group = null; mk = md = ''; pruning = false; } go(b.dataset.go); };
 async function start() {
@@ -340,6 +371,6 @@ async function start() {
     if (code && ['passcode', 'setup'].includes(e.message)) { code = ''; store.set('tcc-pass', null); return start(); }
     main.innerHTML = `<div class="empty"><p>${esc(say(e))}</p><button class="btn" id="retry">Try again</button></div>`; $('#retry').onclick = start; return;
   }
-  $('#nav').hidden = false; tally(); go(view);
+  $('#nav').hidden = false; tally(); if (view === 'cars') route(); else go(view);
 }
 start();

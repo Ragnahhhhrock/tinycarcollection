@@ -3,7 +3,10 @@ import seed from '../data/collection.json';
 import { match, nameScore, toRelease } from './match.js';
 import { readCards, pickColours } from './claude.js';
 import { check } from './check.js';
-import { slug } from '../public/slug.js';
+import { slug, has3d } from '../public/slug.js';
+import { find, carPath, makePath, listPath, carTitle, listTitle } from '../public/paths.js';
+import { make, model, MAKES } from '../public/groups.js';
+import { preview } from './preview.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const COLS = ['id', 'toy', 'name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'wiki_colour', 'type', 'qty', 'hunt', 'exclusive', 'variant', 'image', 'page', 'designer', 'debut', 'produced', 'wheels', 'decoration', 'base', 'windows', 'interior', 'country', 'check_note', 'photos', 'note', 'added_at', 'bought', 'bought_by', 'gone', 'gone_at'];
@@ -143,6 +146,29 @@ async function api(req, env, url) {
   return json({ error: 'not_found' }, 404);
 }
 
+// The app at '/', or at the address of a make, model or car. Returns null for anything else.
+async function page(req, env, url) {
+  const path = url.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (!['GET', 'HEAD'].includes(req.method) || path.includes('.') || (path !== '/' && !MAKES.some((m) => path.split('/')[1] === makePath(m).slice(1)))) return null;
+  let cars = seed;
+  try { ready ||= setup(env.DB).catch((e) => { ready = null; throw e; }); await ready; cars = (await env.DB.prepare('SELECT id, name, year, num, total, series, colour, wiki_colour, type, qty, bought, added_at FROM items').all()).results; } catch (e) { console.log('page', e.message); }
+  let hit = path === '/' ? { make: '', model: '' } : find(path, cars);
+  if (!hit || hit.missing) {
+    // An older address for a car that has since been renamed goes to its new one
+    const was = find(path, seed)?.car, now = was && cars.find((c) => c.id === was.id);
+    if (now) hit = { car: now }; else if (!hit) return null;
+  }
+  const to = hit.car ? carPath(hit.car, cars) : listPath(hit.make, hit.model);
+  if (to !== url.pathname) return new Response(null, { status: 302, headers: { location: to + url.search } });
+  const have = cars.filter((c) => c.qty > 0 && (!hit.make || make(c) === hit.make) && (!hit.model || model(c) === hit.model)), n = have.reduce((t, c) => t + c.qty, 0);
+  const c = hit.car, face = c || (hit.make && have.filter(has3d).sort((a, b) => b.bought.localeCompare(a.bought))[0]);
+  const about = c ? { title: carTitle(c), desc: `${[c.year, c.type === 'Mainline' ? '' : c.type, c.num ? `card ${c.num}/${c.total}` : '', c.series].filter(Boolean).join(', ')}. ${c.qty ? 'In' : 'Once in'} Malcolm's Tiny Car Collection.` }
+    : hit.make ? { title: `${listTitle(n, hit.make, hit.model)} in Malcolm's Tiny Car Collection`, desc: 'See each one, with its photo, release details and 3D model.' }
+      : { title: "Malcolm's Tiny Car Collection", desc: `${n} Hot Wheels cars. Browse by make and model, or check if he already has one.` };
+  const html = await (await env.ASSETS.fetch(new Request(new URL('/', url)))).text();
+  return new Response(preview(html, { ...about, path: to, image: face && has3d(face) ? `/models/${face.id}.jpg` : '', alt: face ? `${carTitle(face)}, shown as a 3D model` : '' }), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -152,7 +178,8 @@ export default {
     // Shareable 3D page for one car, with its name in the link preview
     const want = /^\/3d\/([a-z0-9-]+)\/?$/.exec(url.pathname)?.[1];
     const car = want && seed.find((c) => slug(c) === want);
-    const asset = await env.ASSETS.fetch(car ? new Request(new URL('/3d', url)) : /^\/3d\/?$/.test(url.pathname) ? new Request(new URL('/not-found', url)) : req);
+    const shell = await page(req, env, url);
+    const asset = shell || await env.ASSETS.fetch(car ? new Request(new URL('/3d', url)) : /^\/3d\/?$/.test(url.pathname) ? new Request(new URL('/not-found', url)) : req);
     const res = car ? new Response((await asset.text()).replace(/{{(name|slug|id|car)}}/g, (_, k) => ({ name: car.name, slug: want, id: car.id, car: JSON.stringify(car) })[k].replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`)), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(asset.body, asset);
     const h = res.headers;
     h.set('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://static.wikia.nocookie.net; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");

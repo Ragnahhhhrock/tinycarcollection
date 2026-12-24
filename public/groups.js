@@ -35,6 +35,7 @@ const NOT_MAKES = ['Film and fantasy', 'Hot Wheels originals and packs'];
 const tally = (cars, of) => { const t = new Map(); for (const c of cars) t.set(of(c), (t.get(of(c)) || 0) + c.qty); return [...t].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)); };
 export const popularMakes = (cars) => tally(cars, make).filter((x) => x.n > 1 && !NOT_MAKES.includes(x.name));
 export const popularModels = (cars, mk) => (mk ? tally(cars.filter((c) => make(c) === mk), model) : tally(cars.filter((c) => make(c) !== NOT_MAKES[1]), model).filter((x) => x.n > 1).slice(0, 14));
+export const MAKES = [...MAKE.map(([n]) => n), 'Hot Wheels originals and packs'];
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const day = (d) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); return m ? `${+m[3]} ${MONTH[m[2] - 1].slice(0, 3)} ${m[1]}` : ''; };
 const by = (d) => (/^\d{4}-\d\d/.test(d || '') ? d : '');

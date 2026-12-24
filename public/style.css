@@ -140,6 +140,14 @@ input[type=range]{padding:0;accent-color:var(--go);border:0;background:none}
 .menu button b{font-weight:400;color:var(--soft);margin-left:3px}
 .menu [aria-pressed=true],.menu [aria-pressed=true] b{background:var(--plate);border-color:var(--plate);color:#fff}
 .menu :focus-visible{outline-offset:-3px}
+/* sharing */
+.top #sharetop{border:2px solid #fff;background:none;color:#fff;border-radius:var(--r);min-height:44px;padding:0 14px;font-weight:600;margin:-10px 0;align-self:center}
+.top #sharetop[hidden]{display:none}.top #tally{margin-left:auto}
+.share{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 18px}
+.share button,.share a{display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);background:#fff;color:var(--ink);border-radius:var(--r);min-height:46px;padding:0 6px;font-weight:600;font-size:15px;text-decoration:none}
+.share .main{background:var(--plate);border-color:var(--plate);color:#fff}
+.sharehead{font-size:21px;margin-top:18px}
+.what{margin:6px 0 14px;font-weight:600;overflow-wrap:anywhere}.what span{font-weight:400;font-size:14px;color:var(--soft)}
 /* counters */
 .count{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:12px 14px 2px}
 .count::-webkit-scrollbar{display:none}
