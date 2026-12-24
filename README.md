@@ -17,8 +17,8 @@ Live: https://tinycarcollection.malgordon.com
 1. Cloudflare dashboard > Workers & Pages > Create > import this repository, with the project name `tinycarcollection`. Every push to `main` then deploys (`npx wrangler deploy`).
 2. On the Worker: Settings > Variables and secrets, add two secrets:
    - `ANTHROPIC_API_KEY`: a Claude API key
-   - `APP_PASSCODE`: a passcode of your choice, to open the app
-3. Open the site on your phone, enter the passcode, then Share > Add to Home Screen.
+   - `APP_PASSCODE`: a passcode of your choice, for scanning and editing (anyone can view the collection)
+3. Open the site on your phone, tap Scan a car and enter the passcode, then Share > Add to Home Screen.
 
 The database (`tinycarcollection`, D1) already exists and is named in `wrangler.toml`. The model is `MODEL` in the same file.
 

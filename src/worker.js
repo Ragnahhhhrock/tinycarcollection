@@ -52,8 +52,13 @@ async function api(req, env, url) {
   // Before the passcode check, so the collection is in place as soon as the app is deployed
   ready ||= setup(db).catch((e) => { ready = null; throw e; });
   await ready;
-  if (!env.APP_PASSCODE) return json({ error: 'setup' }, 503);
   const given = req.headers.get('x-passcode') || '';
+  // Anyone can look at the cars. Notes and the owner's own photos stay behind the passcode, as do scanning and editing.
+  if (!given && path === '/items' && req.method === 'GET') {
+    const { results } = await db.prepare('SELECT * FROM items').all();
+    return json({ items: results.map((r) => ({ ...r, note: '' })), owner: false });
+  }
+  if (!env.APP_PASSCODE) return json({ error: 'setup' }, 503);
   if (!(await same(given, env.APP_PASSCODE))) {
     if (env.LIMITER && !(await env.LIMITER.limit({ key: 'login:' + req.headers.get('cf-connecting-ip') })).success) return json({ error: 'slow_down' }, 429);
     return json({ error: 'passcode' }, 401);
@@ -61,7 +66,7 @@ async function api(req, env, url) {
 
   if (path === '/items' && req.method === 'GET') {
     const { results } = await db.prepare('SELECT items.*, scans.item_id IS NOT NULL AS has_scan FROM items LEFT JOIN scans ON scans.item_id = items.id').all();
-    return json({ items: results });
+    return json({ items: results, owner: true });
   }
   if (path === '/scan' && req.method === 'POST') {
     if (env.LIMITER && !(await env.LIMITER.limit({ key: 'scan' })).success) return json({ error: 'slow_down' }, 429);
