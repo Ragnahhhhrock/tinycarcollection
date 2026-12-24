@@ -130,7 +130,7 @@ function carsView() {
   ${group ? `<div class="only"><span>Showing <strong>${esc(group.label)}</strong></span><button id="ungroup">Show all</button></div>` : q || mk || md || filter !== 'all' ? '' : `<div class="count"><button data-total class="grand"><b>${sum(have)}</b><span>${sum(have) === 1 ? 'car' : 'cars'} in total</span></button>${totals(have, 'category').map((g) => `<button data-fam="${esc(g.name)}"><b>${g.n}</b><span>${esc(g.name)}</span></button>`).join('')}</div>`}
   <div class="sorter"><span id="count" role="status"></span><select id="sort" aria-label="Sort by"><option value="bought">Latest bought</option><option value="first">First bought</option><option value="name">Name</option><option value="year">Latest release</option><option value="old">Oldest release</option><option value="new">Just added</option></select>${filter === 'gone' || !owner ? '' : `<button id="prune" class="${pruning ? 'on' : ''}">${pruning ? 'Done' : 'Remove cars'}</button>`}</div>
   <div class="list" id="grid"></div>
-  <div class="empty credit">Pictures and release details: <a href="https://hotwheels.fandom.com" target="_blank" rel="noopener">Hot Wheels Wiki</a> contributors. A personal project, not connected with Mattel.<button class="btn quiet" id="csv">Download as CSV</button>${me ? '' : '<a class="btn quiet" href="/signin">Sign in</a>'}<a class="btn quiet" href="/privacy">Privacy</a></div>`;
+  <div class="empty credit">Pictures and release details: <a href="https://hotwheels.fandom.com" target="_blank" rel="noopener">Hot Wheels Wiki</a> contributors. A personal project, not connected with Mattel.${owner && !BASE ? '' : `<a class="btn donate" target="_blank" rel="noopener" href="https://donate.stripe.com/28E28jdyxc0lfZC0UcaAw0v">Buy ${BASE ? 'Malcolm' : 'me'} a Hot Wheels, $5</a>`}<button class="btn quiet" id="csv">Download as CSV</button>${me ? '' : '<a class="btn quiet" href="/signin">Sign in</a>'}<a class="btn quiet" href="/privacy">Privacy</a></div>`;
   $('#sort').value = sort; list();
   $('#q').oninput = (e) => { q = e.target.value; list(); };
   $('#sort').onchange = (e) => { sort = e.target.value; list(); };
@@ -385,5 +385,7 @@ async function start() {
   }
   const scanNow = location.hash === '#scan'; if (scanNow) { history.replaceState(null, '', location.pathname); view = 'scan'; }
   $('#nav').hidden = false; tally(); if (view === 'cars') route(); else go(view);
+  // Back from a donation
+  if (new URLSearchParams(location.search).has('thanks')) { history.replaceState(null, '', location.pathname); toast('Thank you! That goes towards the next car.'); }
 }
 start();

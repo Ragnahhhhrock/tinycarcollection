@@ -226,3 +226,4 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{font-weight:600
 .prose h3{margin-top:22px}.prose ul{padding-left:20px;margin:0}.prose li{margin:6px 0;max-width:60ch}
 .whose+main>.head{padding-top:18px}.whose+main>.grandtotal:first-child{padding-top:22px}.whose+main>.find:first-child form{padding-top:12px}.whose+main>.gift+.find form{padding-top:12px}
 .stack+.credit{margin-top:14px}
+.btn.donate{max-width:320px;margin:18px auto 6px;font-size:16px}
