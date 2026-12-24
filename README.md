@@ -11,6 +11,7 @@ Live: https://tinycarcollection.malgordon.com
 - `src/match.js`: matches what was read to `data/catalogue.json` (every mainline release on the wiki, 2015 to 2027).
 - `data/collection.json`: the starting collection. The Worker loads it into the empty database on first use, once.
 - `viewer/main.js`: the 3D pickup. Run `npm run build` after changing it.
+- `public/cars/`: my own photo of each car in the starting collection, cropped to that car, named by its id.
 - `tools/export.py`: makes the spreadsheet, CSV and SQLite copies.
 
 ## Set up (once)
@@ -26,7 +27,7 @@ The database (`tinycarcollection`, D1) already exists and is named in `wrangler.
 `npm install`, put the two secrets in `.dev.vars`, then `npm run dev`. `npm test` checks matching.
 
 ## Credits
-Release details and pictures come from Hot Wheels Wiki contributors. Pictures are loaded from the wiki, not copied here. This is a personal project, not connected with Mattel.
+Release details and pictures come from Hot Wheels Wiki contributors. Wiki pictures are loaded from the wiki, not copied here. This is a personal project, not connected with Mattel.
 
 ## Look
 

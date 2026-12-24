@@ -32,7 +32,9 @@ let tt; function toast(m, undo) { const t = toastEl; t.textContent = m; if (undo
 
 const thumb = (u, w = 320) => (u ? `${u}/revision/latest/scale-to-width-down/${w}` : '');
 const pic = (c, w, extra = '') => `<div class="pic">${CAR}${c.image ? `<img loading="lazy" referrerpolicy="no-referrer" alt="" src="${esc(thumb(c.image, w))}">` : ''}${extra}</div>`;
-document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.pic')) e.target.remove(); }, true);
+document.addEventListener('error', (e) => { if (e.target.tagName !== 'IMG') return; if (e.target.closest('.pic')) e.target.remove(); else e.target.closest('.own')?.remove(); }, true);
+// The starting 208 cars each have a photo in public/cars, cropped to that car. Later scans keep theirs in the database.
+const OWN = /^TC\d{3}$/;
 const ref = (c) => [c.year || '', c.num ? `${c.num}/${c.total}` : '', c.series].filter(Boolean).join(' · ');
 const WORD = { Premium: 'PREM', 'Super Rig': 'RIG', '5-Pack': '5PK', 'Multi-pack': 'PACK', 'Silver Series': 'SILV', Loose: 'LOOSE' };
 const plate = (c, big = '') => `<span class="plate ${big}"><small>${c.year || 'Year ?'}</small>${c.num ? `<b>${String(c.num).padStart(3, '0')}</b>` : `<b class="word">${WORD[c.type] || (c.name && c.id ? 'SPCL' : '???')}</b>`}</span>`;
@@ -149,6 +151,7 @@ function open(id) {
   const c = cars.find((x) => x.id === id); if (!c) return;
   const rows = [[c.bought_by ? 'Owned by' : 'Bought', day(c.bought)], ['Removed', c.gone ? `${c.gone}, ${day(c.gone_at)}` : ''], ['Card number', c.num ? `${c.num}/${c.total}` : ''], ['Series', [c.series, c.series_no].filter(Boolean).join(', ')], ['Colour', c.wiki_colour || c.colour], ['Decoration', c.decoration], ['Wheels', c.wheels], ['Windows', c.windows], ['Interior', c.interior], ['Base', c.base], ['Designer', c.designer], ['First released in', c.debut], ['Casting made', c.produced], ['Made in', c.country], ['Release code', c.toy], ['Exclusive to', c.exclusive]].filter((r) => r[1]);
   openSheet(`${pic(c, 640)}<div class="body"><div class="id">${plate(c, 'big')}<div><h2>${esc(c.name)}</h2><p>${esc([c.colour, c.type !== 'Mainline' ? c.type : ''].filter(Boolean).join(', '))}</p>${c.hunt ? `<span class="tag hunt">${HUNT[c.hunt]}</span>` : ''}</div></div>
+  ${OWN.test(c.id) ? `<figure class="own"><img alt="My photo of ${esc(c.name)}" src="/cars/${c.id}.webp"><figcaption class="credit">My photo</figcaption></figure>` : ''}
   ${c.check_note ? `<div class="ask">${esc(c.check_note)}${owner ? '<br><button id="ok">It\'s right</button>' : ''}</div>` : ''}
   ${c.qty ? `<div class="qty"><button aria-label="Remove one" id="less">−</button><output>${c.qty}</output><button aria-label="One more" id="plus">+</button><span>in the collection</span></div>
   <div class="two"><button class="btn bad" id="del">${c.qty > 1 ? 'Remove one' : 'Remove from collection'}</button><button class="btn" id="edit">Edit details</button></div>` : `<div class="stack"><button class="btn go" id="back">Put back in collection</button><button class="btn quiet bad" id="wipe">Delete for good</button></div>`}

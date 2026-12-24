@@ -50,6 +50,7 @@ main{max-width:760px;margin:auto}
 .tag{display:inline-block;font-size:13px;font-weight:600;border-radius:4px;padding:1px 7px;margin-top:5px;border:1px solid var(--ink)}
 .tag.hunt{background:#1c6b43;border-color:#1c6b43;color:#fff}
 .empty{text-align:center;padding:40px 18px;color:var(--soft)}
+.own{margin:16px 0}.own img{display:block;max-width:100%;max-height:min(380px,52dvh);margin:0 auto;border-radius:10px}.own figcaption{text-align:center;margin-top:6px}
 .credit{font-size:13.5px;color:var(--soft)}
 a{color:var(--plate)}
 /* buttons and fields */
