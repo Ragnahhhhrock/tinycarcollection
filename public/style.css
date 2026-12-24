@@ -5,7 +5,7 @@
 @font-face{font-family:"Saira Condensed";src:url(/fonts/saira-condensed-latin-800-normal.woff2);font-weight:800;font-display:swap}
 :root{--plate:#0b3a82;--ink:#0b2a5b;--soft:#4a5f80;--haze:#eef2f7;--line:#dbe3ee;--edge:#8a9bb5;--go:#d3202e;--have:#ffcb05;--r:6px;--wide:"Saira Condensed","Arial Narrow",sans-serif;color-scheme:light}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;background:var(--haze)}
+html{overflow-x:clip;-webkit-text-size-adjust:100%;background:var(--haze)}
 body{margin:0;color:var(--ink);font:400 16px/1.45 Saira,system-ui,sans-serif;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 h1,h2,h3{font-family:var(--wide);font-weight:700;line-height:1.08;margin:0}
 button,input,select{font:inherit;color:inherit}
