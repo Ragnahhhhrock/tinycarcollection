@@ -31,6 +31,12 @@ simple = { limit = 10, period = 60 }
 
 [vars]
 CHECKS_PER_DAY = "100"
+# Other people's collections. Their scans and gift checks use this site's Claude API key, so these cap the cost.
+MEMBER_SCANS_PER_DAY = "5"
+ALL_MEMBER_SCANS_PER_DAY = "40"
+MEMBER_CHECKS_PER_DAY = "10"
+ALL_MEMBER_CHECKS_PER_DAY = "50"
+JOINS_PER_DAY = "100"
 MODEL = "claude-opus-5-6"
 
 [observability]
@@ -38,4 +44,4 @@ enabled = true
 
 # Secrets (set in the Cloudflare dashboard, never here):
 #   ANTHROPIC_API_KEY  Claude API key
-#   APP_PASSCODE       passcode that unlocks the app
+#   APP_PASSCODE       Malcolm's password (username: malcolm)

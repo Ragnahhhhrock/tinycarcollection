@@ -209,3 +209,20 @@ label.btn:focus-within{outline:3px solid #ff9d00;outline-offset:2px}
 .pick{display:grid;grid-template-columns:50px 1fr 50px;gap:8px;padding:10px 14px;background:#fff}
 .pick button{border:2px solid var(--plate);border-radius:var(--r);background:#fff;color:var(--plate);font-size:28px;line-height:1;padding:0 0 4px}
 .pick select{font-weight:600;min-width:0;text-overflow:ellipsis}
+/* accounts: whose collection this is, and the account pages */
+.whose{background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 max(16px,calc(50vw - 364px));min-height:46px;font-size:15px}
+.whose[hidden]{display:none}.whose b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.whose span{display:flex;gap:18px;flex:none}.whose a{color:#fff;font-weight:600;min-height:44px;display:inline-flex;align-items:center;text-underline-offset:3px}
+.hint{font-weight:400;font-size:14px;color:var(--soft)}.bad-news{background:var(--have);border-radius:var(--r);padding:12px;margin:0;font-weight:600}
+.code{font:800 30px/1.2 var(--wide);letter-spacing:.04em;border:4px solid var(--plate);border-radius:10px;color:var(--plate);text-align:center;padding:14px 8px;user-select:all}
+.panel h3{font-size:23px;margin:0 0 8px}.panel p{max-width:60ch}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{font-weight:600;font-size:15px;padding:0;margin-bottom:6px}
+.choice{display:grid;grid-template-columns:26px 1fr;gap:2px 12px;align-items:center;border:1px solid var(--edge);border-radius:var(--r);padding:11px 12px}
+.choice input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--plate)}.choice .hint{grid-column:2}
+.choice:has(:checked){border-color:var(--plate);box-shadow:0 0 0 2px var(--plate)}
+.who{display:grid;grid-template-columns:112px 1fr auto;gap:14px;align-items:center;background:#fff;border-bottom:1px solid var(--line);padding:11px 14px}
+.who>a{display:contents;color:inherit;text-decoration:none}.who h3{font-size:23px;overflow-wrap:anywhere}.who p{margin:2px 0 0;font-size:15px;color:var(--soft)}
+.who .btn{width:auto;min-height:44px;padding:6px 14px}
+.prose h3{margin-top:22px}.prose ul{padding-left:20px;margin:0}.prose li{margin:6px 0;max-width:60ch}
+.whose+main>.head{padding-top:18px}.whose+main>.grandtotal:first-child{padding-top:22px}.whose+main>.find:first-child form{padding-top:12px}.whose+main>.gift+.find form{padding-top:12px}
+.stack+.credit{margin-top:14px}

@@ -4,6 +4,8 @@ export const plain = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u
 const SHORT = { 'Film and fantasy': 'film', 'Hot Wheels originals and packs': 'originals' };
 export const makePath = (m) => '/' + (SHORT[m] || plain(m));
 export const listPath = (m, d) => (m ? makePath(m) + (d ? '/' + plain(d) : '') : '/');
+// The same address inside someone's collection, such as /u/sam/porsche. Malcolm's has no prefix.
+export const under = (home, p) => (home && p === '/' ? home : home + p);
 const base = (c) => `${listPath(make(c), model(c))}/${plain(`${c.name} ${c.colour || c.wiki_colour || ''}`)}`;
 const older = (a, b) => (a.added_at || '').localeCompare(b.added_at || '') || a.id.localeCompare(b.id);
 // The first car with a given name and colour gets the plain address. Later ones have their id on the end.

@@ -1,21 +1,25 @@
 import { shrink } from '/photo.js';
 const main = document.querySelector('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Malcolm's page is /gift. Anyone else's is /u/<username>/gift, and the server fills in the name.
+const { user = 'malcolm', name = 'Malcolm' } = main.dataset, NAME = esc(name), HOME = main.dataset.user ? `/u/${user}` : '/';
+const [he, his, has, hasnt, already] = main.dataset.user ? ['They', 'their', 'have', "don't have", 'already have'] : ['He', 'his', 'has', "doesn't have", 'already has'];
+const theirs = main.dataset.user ? 'theirs' : 'his';
 const CAR = '<svg viewBox="0 0 64 28" aria-hidden="true"><path d="M3 20v-6l9-3 9-7h18l10 7 11 3v6h-5M17 20h29M8 20H3"/><circle cx="12.5" cy="20" r="4.5"/><circle cx="50.5" cy="20" r="4.5"/></svg>';
 const MSG = {
-  off: "The photo check isn't switched on yet. You can search his cars instead.",
-  limit: "That's all the photo checks for today. You can search his cars instead.",
+  off: `The photo check isn't switched on yet. You can search ${his} cars instead.`,
+  limit: `That's all the photo checks for today. You can search ${his} cars instead.`,
   slow_down: 'Too many checks at once. Wait a minute, then try again.',
   bad_photo: "That photo couldn't be read. Try another.",
   offline: 'No signal. Try again when you have some.',
   none: "Couldn't see a car in that photo. Get closer and try again.",
 };
 const button = (text) => `<label class="btn go">${text}<input type="file" accept="image/*" capture="environment" class="hide"></label><label class="btn">Choose a photo<input type="file" accept="image/*" class="hide"></label>`;
-const BROWSE = '<a class="btn quiet" href="/">See all his cars</a>';
+const BROWSE = `<a class="btn quiet" href="${HOME}">See all ${his} cars</a>`;
 const wire = () => main.querySelectorAll('input').forEach((i) => { i.onchange = () => i.files[0] && run(i.files[0]); });
 
 function start(err = '') {
-  main.innerHTML = `<div class="panel ask1"><h2>Does Malcolm have this car?</h2><p>Take a photo of the front of the card. More than one car is fine.</p>${err ? `<p class="ask" role="alert">${esc(err)}</p>` : ''}<div class="stack">${button('Take a photo')}${BROWSE}</div><p class="credit">Your photo is only used for this check. It isn't saved here, and Malcolm won't see it.</p></div>`;
+  main.innerHTML = `<div class="panel ask1"><h2>Does ${NAME} have this car?</h2><p>Take a photo of the front of the card. More than one car is fine.</p>${err ? `<p class="ask" role="alert">${esc(err)}</p>` : ''}<div class="stack">${button('Take a photo')}${BROWSE}</div><p class="credit">Your photo is only used for this check. It isn't saved here, and ${NAME} won't see it.</p></div>`;
   wire();
 }
 async function run(file) {
@@ -23,7 +27,7 @@ async function run(file) {
   try { photo = await shrink(file, 1800, 0.84); } catch { return start(MSG.bad_photo); }
   main.innerHTML = `<div class="panel wait"><img class="mine" alt="Your photo" src="${photo}"><div class="road">${CAR}</div><h2>Checking</h2></div>`;
   try {
-    const r = await fetch('/api/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ photo: photo.split(',')[1] }) }).catch(() => { throw new Error('offline'); });
+    const r = await fetch('/api/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ photo: photo.split(',')[1], of: user }) }).catch(() => { throw new Error('offline'); });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error);
     if (!j.cars.length) throw new Error('none');
@@ -31,15 +35,15 @@ async function run(file) {
   } catch (e) { start(MSG[e.message] || "The check didn't finish. Try again."); }
 }
 // His own photo of a car, or the wiki picture for cars added later
-const pic = (c) => { const u = /^TC\d{3}$/.test(c.id) ? `/cars/${c.id}.webp` : c.image ? `${c.image}/revision/latest/scale-to-width-down/400` : ''; return u ? `<img alt="Malcolm's ${esc(c.name)}" referrerpolicy="no-referrer" src="${esc(u)}">` : ''; };
+const pic = (c) => { const u = /^TC\d{3}$/.test(c.id) ? `/cars/${c.id}.webp` : c.image ? `${c.image}/revision/latest/scale-to-width-down/400` : ''; return u ? `<img alt="${NAME}'s ${esc(c.name)}" referrerpolicy="no-referrer" src="${esc(u)}">` : ''; };
 function card(c) {
   const [big, line] = {
-    yes: ['Yes', 'He already has this one.'],
-    no: ['No', c.others.length ? 'He has this car, but not in this colour. Good gift.' : "He doesn't have this one. Good gift."],
-    unsure: ['Not sure', c.match ? 'Is it the same as his, in the picture below?' : "Couldn't read the name. Take a closer photo of the front of the card."],
+    yes: ['Yes', `${he} ${already} this one.`],
+    no: ['No', c.others.length ? `${he} ${has} this car, but not in this colour. Good gift.` : `${he} ${hasnt} this one. Good gift.`],
+    unsure: ['Not sure', c.match ? `Is it the same as ${theirs}, in the picture below?` : "Couldn't read the name. Take a closer photo of the front of the card."],
   }[c.verdict];
   const his = c.verdict === 'no' ? c.others.slice(0, 3) : c.match ? [c.match] : [];
-  return `<section class="verdict ${c.verdict}"><div class="big"><b>${big}</b><p>${line}</p></div><h3>${esc(c.name || 'Unknown car')}</h3><p>${esc(c.colour)}</p>${his.length ? `<div class="his"><p>${his.length > 1 ? 'The ones he has' : 'The one he has'}</p><div>${his.map((o) => `<figure>${pic(o)}<figcaption>${esc([o.colour, o.year || ''].filter(Boolean).join(', '))}</figcaption></figure>`).join('')}</div></div>` : ''}</section>`;
+  return `<section class="verdict ${c.verdict}"><div class="big"><b>${big}</b><p>${line}</p></div><h3>${esc(c.name || 'Unknown car')}</h3><p>${esc(c.colour)}</p>${his.length ? `<div class="his"><p>${his.length > 1 ? `The ones ${he.toLowerCase()} ${has}` : `The one ${he.toLowerCase()} ${has}`}</p><div>${his.map((o) => `<figure>${pic(o)}<figcaption>${esc([o.colour, o.year || ''].filter(Boolean).join(', '))}</figcaption></figure>`).join('')}</div></div>` : ''}</section>`;
 }
 function show(cars) {
   main.innerHTML = `${cars.map(card).join('')}<div class="panel"><div class="stack">${button('Check another')}${BROWSE}</div></div>`;

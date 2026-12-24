@@ -1,33 +1,39 @@
 import { VIEWS, totals, family, make, model, popularMakes, popularModels, day } from '/groups.js';
 import { shrink } from '/photo.js';
-import { slug, has3d } from '/slug.js';
-import { find, carPath, listPath, carTitle, listTitle } from '/paths.js';
+import { slug, has3d, modelOf } from '/slug.js';
+import { find, under, carPath, listPath, carTitle, listTitle } from '/paths.js';
 import { shareRow } from '/share.js';
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main'), sheet = $('#sheet');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } } };
 const CAR = '<svg viewBox="0 0 64 28" aria-hidden="true"><path d="M3 20v-6l9-3 9-7h18l10 7 11 3v6h-5M17 20h29M8 20H3"/><circle cx="12.5" cy="20" r="4.5"/><circle cx="50.5" cy="20" r="4.5"/></svg>';
-let code = store.get('tcc-pass') || '', cars = [], view = 'cars', offline = false, owner = false;
+// Whose collection this is: /u/<username>, or Malcolm's everywhere else
+const USER = /^\/u\/([a-z0-9-]+)/.exec(location.pathname)?.[1] || 'malcolm', BASE = USER === 'malcolm' ? '' : `/u/${USER}`, SAVED = `tcc-cars${BASE}`;
+let who = { username: USER, name: USER === 'malcolm' ? 'Malcolm' : USER, base: BASE }, me = null, scans = 5;
+let cars = [], view = 'cars', offline = false, owner = false;
 let q = '', filter = 'all', sort = 'bought', group = null, mk = '', md = '', pruning = false, tview = 'category', scanDay = '', shots = [], found = null, stopModel = null;
 
 const MSG = {
-  passcode: "That passcode isn't right.", setup: 'No passcode has been set yet. Add APP_PASSCODE in Cloudflare first.', api_key: 'The Claude API key is missing or not accepted. Check ANTHROPIC_API_KEY in Cloudflare.',
-  credit: 'Your Claude API account is out of credit.', busy: 'Claude is busy. Try again in a moment.', slow_down: 'Too many tries. Wait a minute, then try again.', bad_photo: "That photo couldn't be read. Try another.",
+  signin: "You've been signed out. Sign in again to make changes.", no_collection: 'This collection is private, or has been removed.', full: 'Your collection is full.',
+  scan_limit: "That's all your scans for today. You can still look cars up by name.", scan_full: 'Scanning has reached its limit for today. You can still look cars up by name.',
+  api_key: "Scanning isn't working right now. You can still look cars up by name.", credit: "Scanning isn't working right now. You can still look cars up by name.", busy: 'Claude is busy. Try again in a moment.', slow_down: 'Too many tries. Wait a minute, then try again.', bad_photo: "That photo couldn't be read. Try another.",
   offline: "You're offline. Try again when you have signal.", upstream: "The scan didn't finish. Try again.", server: "Something went wrong. Nothing was changed. Try again.",
 };
 async function api(path, method = 'GET', body) {
   let r;
-  try { r = await fetch('/api' + path, { method, headers: { 'x-passcode': code, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) }); }
+  try { r = await fetch('/api' + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) }); }
   catch { throw new Error('offline'); }
   const j = await r.json().catch(() => ({ error: 'server' }));
   if (!r.ok) throw new Error(j.error || 'server');
   return j;
 }
 const own = () => cars.filter((c) => c.qty > 0);
+const many = (n) => `${n} ${n === 1 ? 'car' : 'cars'}`;
 const sum = (l) => l.reduce((n, c) => n + c.qty, 0);
 const when = (c) => (c.bought ? `${c.bought_by ? 'Owned by' : 'Bought'} ${day(c.bought)}` : '');
-const keep = () => store.set('tcc-cars', JSON.stringify(cars));
+const keep = () => store.set(SAVED, JSON.stringify({ cars, owner, who, me }));
+const site = () => `${who.name}'s Tiny Car Collection`;
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const say = (e) => MSG[e.message] || MSG.server;
 const toastEl = $('#toast');
@@ -45,16 +51,16 @@ const plate = (c, big = '') => `<span class="plate ${big}"><small>${c.year || 'Y
 const HUNT = { th: 'Treasure Hunt', sth: 'Super Treasure Hunt' };
 
 async function load() {
-  try { const r = await api('/items'); cars = r.items; owner = r.owner; offline = false; store.set('tcc-cars', JSON.stringify(cars)); }
+  try { const r = await api('/items?of=' + USER); cars = r.items; ({ owner, who, me, scans } = r); offline = false; keep(); }
   catch (e) {
-    const saved = store.get('tcc-cars');
-    if (e.message === 'offline' && saved) { cars = JSON.parse(saved); owner = !!code; offline = true; } else throw e;
+    let saved = null; try { saved = JSON.parse(store.get(SAVED)); } catch { /* unreadable copy */ }
+    if (e.message === 'offline' && saved?.cars) { ({ cars, owner, who, me } = saved); offline = true; } else throw e;
   }
+  $('#whose').hidden = false;
+  $('#whose').innerHTML = `<b>${owner ? 'Your collection' : `${esc(who.name)}'s collection`}${owner && who.visibility === 'private' ? ' (private)' : ''}</b><span><a href="/collectors">Collectors</a>${owner ? '<a href="/account">Account</a>' : me ? `<a href="${me.base || '/'}">My cars</a>` : '<a href="/join">Start yours</a>'}</span>`;
 }
-function tally() { $('#sharetop').hidden = !cars.length; $('#tally').textContent = cars.length ? `${sum(own())} cars${offline ? ' (offline copy)' : ''}` : ''; }
+function tally() { $('#sharetop').hidden = !cars.length || (owner && (who.visibility === 'private' || who.hidden)); $('#tally').textContent = cars.length ? `${many(sum(own()))}${offline ? ' (offline copy)' : ''}` : ''; }
 
-// Runs a change for the owner; anyone else is asked for the passcode first, then it carries on
-const asOwner = (fn) => { if (owner) return fn(); if (sheet.open) sheet.close(); gate('', fn); scrollTo(0, 0); };
 async function change(c, b) { try { Object.assign(c, (await api('/items/' + c.id, 'PATCH', b)).item); keep(); tally(); return true; } catch (e) { toast(say(e)); return false; } }
 function refresh() { if (view === 'cars') { const y = scrollY; carsView(); scrollTo(0, y); } if (view === 'totals') totalsView(); }
 async function removeOne(c) {
@@ -64,12 +70,6 @@ async function removeOne(c) {
   refresh(); toast(c.qty ? `Removed one ${c.name}. ${c.qty} left.` : `Removed ${c.name}.`, async () => { if (await change(c, was)) { if (sheet.open) open(c.id); refresh(); } });
 }
 async function putBack(c) { if (await change(c, { qty: c.qty + 1, gone: c.gone - 1 })) { if (sheet.open) sheet.close(); refresh(); toast(`${c.name} is back in your collection.`); } }
-
-function gate(err = '', then) {
-  main.innerHTML = `<form class="panel gate"><span class="plate big" aria-hidden="true"><small>TINY</small><b class="word">CARS</b></span><div><h2>Unlock scanning and editing</h2><p>${err ? esc(err) : 'Enter the passcode you set in Cloudflare. This phone will remember it.'}</p></div><div class="stack" style="width:100%;margin:0"><label>Passcode<input type="password" name="p" autocomplete="current-password" required></label><button class="btn go">Unlock</button></div></form>`;
-  $('form').onsubmit = async (e) => { e.preventDefault(); code = e.target.p.value; const b = $('.btn'); b.disabled = true; b.textContent = 'Checking…';
-    try { await load(); store.set('tcc-pass', code); tally(); go(view); if (then) then(); } catch (x) { code = ''; gate(say(x), then); } };
-}
 
 const byName = (a, b) => a.name.replace(/^['\d\s]+/, '').localeCompare(b.name.replace(/^['\d\s]+/, ''));
 const SORT = { bought: (a, b) => (b.bought || '').localeCompare(a.bought || '') || b.year - a.year || a.num - b.num, first: (a, b) => (a.bought || '9').localeCompare(b.bought || '9') || a.num - b.num, new: (a, b) => (b.added_at || '').localeCompare(a.added_at || '') || b.year - a.year || a.num - b.num, name: byName, year: (a, b) => b.year - a.year || a.num - b.num, old: (a, b) => a.year - b.year || a.num - b.num };
@@ -95,15 +95,16 @@ function list() {
   const l = shown();
   const gone = filter === 'gone';
   $('#grid').innerHTML = l.map((c) => {
-    const act = gone ? `<button class="act back" data-back="${esc(c.id)}" aria-label="Put back ${esc(c.name)}">Put back</button>` : pruning ? `<button class="act" data-gone="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove${c.qty > 1 ? `<small>1 of ${c.qty}</small>` : ''}</button>` : '';
+    const act = !owner ? '' : gone ? `<button class="act back" data-back="${esc(c.id)}" aria-label="Put back ${esc(c.name)}">Put back</button>` : pruning ? `<button class="act" data-gone="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove${c.qty > 1 ? `<small>1 of ${c.qty}</small>` : ''}</button>` : '';
     return `<div class="line">${act}<button class="car ${act ? 'has' : ''}" data-id="${esc(c.id)}">${act ? '' : plate(c)}<span><h3>${esc(c.name)}</h3><p>${esc([act && c.num ? `${c.year} ${String(c.num).padStart(3, '0')}` : '', c.colour || c.series].filter(Boolean).join(', '))}</p><p>${gone ? `Removed ${day(c.gone_at)}` : when(c)}</p>${c.hunt ? `<span class="tag hunt">${HUNT[c.hunt]}</span> ` : ''}${c.check_note && !gone ? '<span class="tag">Check this one</span>' : ''}</span>${pic(c, 320, !gone && c.qty > 1 ? `<b>${c.qty} of these</b>` : '')}</button></div>`;
-  }).join('') || `<p class="empty">${cars.length ? (q ? 'You don\'t have a car matching that.' : 'No cars here.') : 'No cars yet. Tap Scan a car to add your first.'}</p>`;
+  }).join('') || `<p class="empty">${cars.length ? (q ? 'No car matching that.' : 'No cars here.') : 'No cars yet. Tap Scan a car to add your first.'}</p>`;
   const n = l.reduce((t, c) => t + (gone ? c.gone : c.qty), 0); $('#count').textContent = `${n} ${n === 1 ? 'car' : 'cars'}`;
 }
 // Tap menus for makes and models. The counts follow whichever tab is open.
 function menus() {
   if (filter === 'gone') { mk = md = ''; return ''; }
-  const pool = shown(true), keepOn = (key, l, on) => (on && !l.some((x) => x.name === on) ? [{ name: on, n: sum(pool.filter((c) => (key === 'make' ? make(c) : model(c)) === on)) }, ...l] : l);
+  const pool = shown(true); if (!mk && !md && !popularMakes(pool).length && !popularModels(pool).length) return '';
+  const keepOn = (key, l, on) => (on && !l.some((x) => x.name === on) ? [{ name: on, n: sum(pool.filter((c) => (key === 'make' ? make(c) : model(c)) === on)) }, ...l] : l);
   const row = (key, all, l, on) => `<div class="menu" data-menu="${key}" role="group" aria-label="${all}"><button data-pick="" aria-pressed="${!on}">${all}</button>${keepOn(key, l, on).map((x) => `<button data-pick="${esc(x.name)}" aria-pressed="${x.name === on}">${esc(x.name)} <b>${x.n}</b></button>`).join('')}</div>`;
   return `<div class="menus">${row('make', 'All makes', popularMakes(pool), mk)}${row('model', mk ? `All ${esc(mk)}` : 'All models', popularModels(pool, mk), md)}</div>`;
 }
@@ -117,14 +118,19 @@ function pickMenu(e) {
 function carsView() {
   const have = own(), years = [...new Set(have.map((c) => c.year))].filter(Boolean).sort((a, b) => b - a), n = (f) => have.filter(f).length, ng = cars.reduce((t, c) => t + c.gone, 0);
   if (filter === 'gone' && !ng) filter = 'all';
+  if (!cars.length) {
+    main.innerHTML = owner ? `<div class="panel"><h2>Add your first car</h2><p>Photograph the cards and each one is matched to its exact release. Or look a car up by name.</p><div class="stack"><button class="btn go" id="first">Scan a car</button><button class="btn" id="hand">Look up a car by name</button></div></div>` : `<p class="empty">${esc(who.name)} hasn't added any cars yet.</p>`;
+    if (owner) { $('#first').onclick = () => go('scan'); $('#hand').onclick = byHand; }
+    return;
+  }
   const nc = n((c) => c.check_note), tabs = [['all', 'All'], ...years.slice(0, 2).map((y) => [String(y), y]), ['more', 'Doubles'], ...(nc ? [['check', `To check (${nc})`]] : []), ...(n((c) => c.hunt) ? [['hunt', 'Treasure Hunts']] : []), ...(ng ? [['gone', `Removed (${ng})`]] : []), ...years.slice(2).map((y) => [String(y), y])];
-  main.innerHTML = `${owner ? '' : '<a class="gift" href="/gift">Buying Malcolm a car? <b>Check if he has it</b></a>'}<div class="find"><form role="search"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input type="search" id="q" enterkeyhint="search" placeholder="Number, name or colour" aria-label="Search your cars" value="${esc(q)}"></label></form>
+  main.innerHTML = `${owner ? '' : `<a class="gift" href="${BASE}/gift">Buying ${esc(who.name)} a car? <b>Check if ${BASE ? 'they have' : 'he has'} it</b></a>`}<div class="find"><form role="search"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input type="search" id="q" enterkeyhint="search" placeholder="Number, name or colour" aria-label="Search your cars" value="${esc(q)}"></label></form>
   <div class="tabs">${tabs.map(([k, t]) => `<button data-f="${k}" aria-pressed="${k === filter}">${t}</button>`).join('')}</div></div>
   ${menus()}
-  ${group ? `<div class="only"><span>Showing <strong>${esc(group.label)}</strong></span><button id="ungroup">Show all</button></div>` : q || mk || md || filter !== 'all' ? '' : `<div class="count"><button data-total class="grand"><b>${sum(have)}</b><span>cars in total</span></button>${totals(have, 'category').map((g) => `<button data-fam="${esc(g.name)}"><b>${g.n}</b><span>${esc(g.name)}</span></button>`).join('')}</div>`}
-  <div class="sorter"><span id="count" role="status"></span><select id="sort" aria-label="Sort by"><option value="bought">Latest bought</option><option value="first">First bought</option><option value="name">Name</option><option value="year">Latest release</option><option value="old">Oldest release</option><option value="new">Just added</option></select>${filter === 'gone' ? '' : `<button id="prune" class="${pruning ? 'on' : ''}">${pruning ? 'Done' : 'Remove cars'}</button>`}</div>
+  ${group ? `<div class="only"><span>Showing <strong>${esc(group.label)}</strong></span><button id="ungroup">Show all</button></div>` : q || mk || md || filter !== 'all' ? '' : `<div class="count"><button data-total class="grand"><b>${sum(have)}</b><span>${sum(have) === 1 ? 'car' : 'cars'} in total</span></button>${totals(have, 'category').map((g) => `<button data-fam="${esc(g.name)}"><b>${g.n}</b><span>${esc(g.name)}</span></button>`).join('')}</div>`}
+  <div class="sorter"><span id="count" role="status"></span><select id="sort" aria-label="Sort by"><option value="bought">Latest bought</option><option value="first">First bought</option><option value="name">Name</option><option value="year">Latest release</option><option value="old">Oldest release</option><option value="new">Just added</option></select>${filter === 'gone' || !owner ? '' : `<button id="prune" class="${pruning ? 'on' : ''}">${pruning ? 'Done' : 'Remove cars'}</button>`}</div>
   <div class="list" id="grid"></div>
-  <div class="empty credit">Pictures and release details: <a href="https://hotwheels.fandom.com" target="_blank" rel="noopener">Hot Wheels Wiki</a> contributors. A personal project, not connected with Mattel.<button class="btn quiet" id="csv">Download as CSV</button><button class="btn quiet" id="lock">${owner ? 'Lock editing on this phone' : 'Unlock editing'}</button></div>`;
+  <div class="empty credit">Pictures and release details: <a href="https://hotwheels.fandom.com" target="_blank" rel="noopener">Hot Wheels Wiki</a> contributors. A personal project, not connected with Mattel.<button class="btn quiet" id="csv">Download as CSV</button>${me ? '' : '<a class="btn quiet" href="/signin">Sign in</a>'}<a class="btn quiet" href="/privacy">Privacy</a></div>`;
   $('#sort').value = sort; list();
   $('#q').oninput = (e) => { q = e.target.value; list(); };
   $('#sort').onchange = (e) => { sort = e.target.value; list(); };
@@ -134,17 +140,16 @@ function carsView() {
   $('#grid').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return; const id = b.dataset.gone || b.dataset.back || b.dataset.id, c = cars.find((x) => x.id === id);
     if (b.dataset.id) return open(id);
-    b.disabled = true; asOwner(() => (b.dataset.gone ? removeOne(c) : putBack(c)).finally(() => { b.disabled = false; }));
+    b.disabled = true; (b.dataset.gone ? removeOne(c) : putBack(c)).finally(() => { b.disabled = false; });
   };
-  if ($('#prune')) $('#prune').onclick = () => asOwner(() => { pruning = !pruning; carsView(); });
+  if ($('#prune')) $('#prune').onclick = () => { pruning = !pruning; carsView(); };
   if ($('#ungroup')) $('#ungroup').onclick = () => { group = null; carsView(); };
   if ($('.count')) $('.count').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if ('total' in b.dataset) return go('totals'); const f = b.dataset.fam; group = { label: f, test: (c) => family(c) === f }; carsView(); };
   $('#csv').onclick = csv;
-  $('#lock').onclick = () => { if (!owner) { gate(); return scrollTo(0, 0); } store.set('tcc-pass', null); store.set('tcc-cars', null); code = ''; start(); };
 }
 function totalsView() {
   const have = own(), g = totals(have, tview), all = sum(have), yr = String(new Date().getFullYear()), box = (n, t) => `<div><b>${n}</b><span>${t}</span></div>`;
-  main.innerHTML = `<section class="grandtotal"><b>${all}</b><p>cars in your collection</p></section>
+  main.innerHTML = `<section class="grandtotal"><b>${all}</b><p>${all === 1 ? 'car' : 'cars'} in ${owner ? 'your' : `${esc(who.name)}'s`} collection</p></section>
   <div class="facts">${box(have.length, 'different releases')}${box(all - have.length, 'spares of the same car')}${box(sum(have.filter((c) => c.bought?.startsWith(yr) && !c.bought_by)), `bought in ${yr}`)}</div>
   <div class="by" role="group" aria-label="Count by">${Object.entries(VIEWS).map(([k, v]) => `<button data-v="${k}" aria-pressed="${k === tview}">${v.label}</button>`).join('')}</div>
   ${g.map((x, i) => `<section class="group"><button class="sub" data-g="${i}"><h2>${esc(x.name)}</h2><b>${x.n}</b></button><div class="tiles">${x.parts.map((p, k) => `<button data-g="${i}" data-p="${k}"><b>${p.n}</b><span>${esc(p.name)}</span></button>`).join('')}</div></section>`).join('')}
@@ -173,14 +178,14 @@ let openId = '', skip = false;
 const carOf = (id) => cars.find((c) => c.id === id);
 const makeOf = () => mk || (md ? make(cars.find((c) => model(c) === md) || {}) : '');
 const listed = () => own().filter((c) => (!mk || make(c) === mk) && (!md || model(c) === md));
-function here() { const c = sheet.open && carOf(openId); return c ? carPath(c, cars) : view === 'cars' ? listPath(makeOf(), md) : '/'; }
+function here() { const c = sheet.open && carOf(openId); return under(BASE, c ? carPath(c, cars) : view === 'cars' ? listPath(makeOf(), md) : '/'); }
 function sync(push = false) {
   const p = here(), c = sheet.open && carOf(openId);
-  document.title = c ? `${carTitle(c)} | Tiny Car Collection` : view === 'cars' && (mk || md) ? `${[mk, md].filter(Boolean).join(' ')} | Tiny Car Collection` : 'Tiny Car Collection';
+  document.title = c ? `${carTitle(c)} | Tiny Car Collection` : view === 'cars' && (mk || md) ? `${[mk, md].filter(Boolean).join(' ')} | Tiny Car Collection` : site();
   if (push) history.pushState({ car: true }, '', p); else if (p !== location.pathname) history.replaceState(history.state?.car && c ? { car: true } : null, '', p);
 }
 function route() {
-  const hit = find(location.pathname, cars), car = hit?.car;
+  const hit = find(location.pathname.slice(BASE.length), cars), car = hit?.car;
   if (!car) { mk = hit?.make || ''; md = hit?.model || ''; group = null; filter = 'all'; q = ''; }
   if (sheet.open && !car) { openId = ''; sheet.close(); }
   if (car) openId = car.id;
@@ -188,10 +193,10 @@ function route() {
   go('cars'); if (car) { history.replaceState(state, '', path); open(car.id, false); }
 }
 addEventListener('popstate', () => { if (skip) { skip = false; return sync(); } if (cars.length) route(); });
-const shareCar = (c) => ({ url: location.origin + carPath(c, cars), text: `${carTitle(c)}, in Malcolm's Tiny Car Collection`, image: `${location.origin}${has3d(c) ? `/models/${c.id}.jpg` : '/og-image.png'}` });
+const shareCar = (c) => ({ url: location.origin + under(BASE, carPath(c, cars)), text: `${carTitle(c)}, in ${site()}`, image: `${location.origin}${has3d(c) ? `/models/${modelOf(c)}.jpg` : '/og-image.png'}` });
 function shareList() {
   const m = view === 'cars' ? makeOf() : '', d = view === 'cars' ? md : '', l = m ? listed() : own(), face = m && [...l].sort(SORT.bought).find(has3d);
-  return { url: location.origin + listPath(m, d), text: `${m ? `${listTitle(sum(l), m, d)} in ` : ''}Malcolm's Tiny Car Collection${m ? '' : `: ${sum(l)} cars`}`, image: `${location.origin}${face ? `/models/${face.id}.jpg` : '/og-image.png'}` };
+  return { url: location.origin + under(BASE, listPath(m, d)), text: `${m ? `${listTitle(sum(l), m, d)} in ` : ''}${site()}${m ? '' : `: ${sum(l)} ${sum(l) === 1 ? 'car' : 'cars'}`}`, image: `${location.origin}${face ? `/models/${modelOf(face)}.jpg` : '/og-image.png'}` };
 }
 function shareSheet(s) { openSheet(`<div class="body"><h2>Share</h2><p class="what">${esc(s.text)}<br><span>${esc(s.url.replace('https://', ''))}</span></p>${shareRow(s)}</div>`); }
 $('#sharetop').onclick = () => shareSheet(shareList());
@@ -202,18 +207,18 @@ function open(id, step = true) {
   const again = sheet.open && openId === id; openId = id;
   const rows = [[c.bought_by ? 'Owned by' : 'Bought', day(c.bought)], ['Removed', c.gone ? `${c.gone}, ${day(c.gone_at)}` : ''], ['Card number', c.num ? `${c.num}/${c.total}` : ''], ['Series', [c.series, c.series_no].filter(Boolean).join(', ')], ['Colour', c.wiki_colour || c.colour], ['Decoration', c.decoration], ['Wheels', c.wheels], ['Windows', c.windows], ['Interior', c.interior], ['Base', c.base], ['Designer', c.designer], ['First released in', c.debut], ['Casting made', c.produced], ['Made in', c.country], ['Release code', c.toy], ['Exclusive to', c.exclusive]].filter((r) => r[1]);
   openSheet(`${pic(c, 640)}<div class="body"><div class="id">${plate(c, 'big')}<div><h2>${esc(c.name)}</h2><p>${esc([c.colour, c.type !== 'Mainline' ? c.type : ''].filter(Boolean).join(', '))}</p>${c.hunt ? `<span class="tag hunt">${HUNT[c.hunt]}</span>` : ''}</div></div>
-  ${OWN.test(c.id) ? `<figure class="own"><img alt="My photo of ${esc(c.name)}" src="/cars/${c.id}.webp"><figcaption class="credit">My photo</figcaption></figure>` : ''}
+  ${OWN.test(c.id) ? `<figure class="own"><img alt="Malcolm's photo of ${esc(c.name)}" src="/cars/${c.id}.webp"><figcaption class="credit">Malcolm's photo</figcaption></figure>` : ''}
   ${c.check_note ? `<div class="ask">${esc(c.check_note)}${owner ? '<br><button id="ok">It\'s right</button>' : ''}</div>` : ''}
-  ${c.qty ? `<div class="qty"><button aria-label="Remove one" id="less">−</button><output>${c.qty}</output><button aria-label="One more" id="plus">+</button><span>in the collection</span></div>
+  ${!owner ? (c.qty > 1 ? `<p><b>${c.qty}</b> in the collection</p>` : '') : c.qty ? `<div class="qty"><button aria-label="Remove one" id="less">−</button><output>${c.qty}</output><button aria-label="One more" id="plus">+</button><span>in the collection</span></div>
   <div class="two"><button class="btn bad" id="del">${c.qty > 1 ? 'Remove one' : 'Remove from collection'}</button><button class="btn" id="edit">Edit details</button></div>` : `<div class="stack"><button class="btn go" id="back">Put back in collection</button><button class="btn quiet bad" id="wipe">Delete for good</button></div>`}
-  <h3 class="sharehead">Share this car</h3>${shareRow(shareCar(c))}
+  ${owner && who.visibility === 'private' ? '' : `<h3 class="sharehead">Share this car</h3>${shareRow(shareCar(c))}`}
   <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><div id="own"></div>
   ${owner ? `<label>Your note<input id="note" maxlength="300" value="${esc(c.note)}" placeholder="Where you got it, what you paid"></label>` : ''}
   <div class="stack">${has3d(c) ? '<button class="btn go" id="see3d">Explore in 3D</button>' : ''}${c.page ? `<a class="btn" target="_blank" rel="noopener" href="https://hotwheels.fandom.com/wiki/${esc(c.page)}">Open wiki page</a>` : ''}</div>
   ${c.image ? '<p class="credit" style="margin-top:12px">Picture and details: Hot Wheels Wiki contributors.</p>' : ''}</div>`);
   sync(step && !again);
   if ($('#see3d')) $('#see3d').onclick = () => { modelId = c.id; openId = ''; go('model'); sheet.close(); };
-  const on = (sel, fn) => { const e = $(sel, sheet); if (e) e.onclick = () => asOwner(fn); };
+  const on = (sel, fn) => { const e = $(sel, sheet); if (e) e.onclick = fn; };
   on('#less', () => removeOne(c)); on('#del', () => removeOne(c)); on('#back', () => putBack(c));
   on('#plus', async () => { if (await change(c, { qty: c.qty + 1 })) { open(c.id); refresh(); } });
   on('#edit', () => form(c, async (v) => { if (await change(c, v)) { open(c.id); refresh(); toast('Saved'); } }));
@@ -267,9 +272,13 @@ async function addShots(files) {
   scanView();
 }
 function scanView() {
-  if (!owner) return gate();
+  if (!owner) {
+    main.innerHTML = me ? `<div class="panel"><h2>Scan a car</h2><p>Cars you scan go into your own collection.</p><div class="stack"><a class="btn go" href="${me.base || '/'}#scan">Go to my collection</a></div></div>`
+      : `<div class="panel"><h2>Start your own collection</h2><p>Photograph your cars and each one is matched to its exact release. It's free, and you choose who can see it.</p><div class="stack"><a class="btn go" href="/join">Create an account</a><a class="btn" href="/signin">Sign in</a></div></div>`;
+    return;
+  }
   if (found) return results();
-  main.innerHTML = `<div class="panel"><h2>Scan a car</h2><p>${shots.length ? 'Add another photo, or identify these.' : 'Lay the cards so every name strip shows. One photo can hold a dozen or more.'}</p>
+  main.innerHTML = `<div class="panel"><h2>Scan a car</h2><p>${shots.length ? 'Add another photo, or identify these.' : 'Lay the cards so every name strip shows. One photo can hold a dozen or more.'}${BASE && !shots.length ? ` You get ${scans} scans a day. Looking cars up by name has no limit.` : ''}</p>
   ${shots.length ? `<div class="shots">${shots.map((s) => `<img alt="Photo to scan" src="${s.small}">`).join('')}</div>` : ''}
   <div class="stack">${shots.length ? '<button class="btn go" id="run">Identify cars</button>' : ''}
   ${shots.length < 4 ? `<label class="btn ${shots.length ? '' : 'go'}">${shots.length ? 'Take another' : 'Take a photo'}<input type="file" accept="image/*" capture="environment" hidden></label><label class="btn">Choose from photos<input type="file" accept="image/*" multiple hidden></label>` : ''}
@@ -277,8 +286,9 @@ function scanView() {
   main.querySelectorAll('input[type=file]').forEach((i) => { i.onchange = () => addShots(i.files); });
   if ($('#run')) $('#run').onclick = run;
   if ($('#clear')) $('#clear').onclick = () => { shots = []; scanView(); };
-  if ($('#hand')) $('#hand').onclick = () => lookup('', (r) => save([{ bought: today(), ...r, qty: 1 }]));
+  if ($('#hand')) $('#hand').onclick = byHand;
 }
+const byHand = () => lookup('', (r) => save([{ bought: today(), ...r, qty: 1 }]));
 async function run() {
   main.innerHTML = `<div class="panel wait" role="status"><div class="road">${CAR}</div><h2>Reading the cards</h2><p>Then matching each one to the wiki. Big stacks take longer.</p></div>`;
   try {
@@ -349,13 +359,13 @@ function lookup(text, done) {
 let modelId = 'TC125';
 async function modelView() {
   const all = own().filter(has3d).sort(byName), c = cars.find((x) => x.id === modelId && has3d(x)) || all[0];
-  if (!c) { main.innerHTML = '<p class="empty">No 3D models yet.</p>'; return; }
+  if (!c) { main.innerHTML = `<p class="empty">${owner ? 'None of your cars has a 3D model yet. There are about 200, and they appear here when you add a car that has one.' : 'No 3D models here yet.'}</p>`; return; }
   const list = all.includes(c) ? all : [c, ...all], step = (n) => list[(list.indexOf(c) + n + list.length) % list.length].id, show = (id) => { modelId = id; go('model'); };
   main.innerHTML = `<div class="pick"><button id="prev" aria-label="Previous car">‹</button><select id="which" aria-label="Choose a car">${list.map((x) => `<option value="${esc(x.id)}" ${x === c ? 'selected' : ''}>${esc(x.name)}, ${esc(x.colour)}</option>`).join('')}</select><button id="next" aria-label="Next car">›</button></div><div id="host"><div class="stage"><p>Loading the model…</p></div></div><div class="panel"><button class="btn" id="share">Share this model</button><button class="btn quiet" id="details">Car details</button></div>`;
   $('#which').onchange = (e) => show(e.target.value); $('#prev').onclick = () => show(step(-1)); $('#next').onclick = () => show(step(1)); $('#details').onclick = () => open(c.id);
-  $('#share').onclick = () => shareSheet({ url: `${location.origin}/3d/${slug(c)}`, text: `${carTitle(c)} in 3D`, image: `${location.origin}/models/${c.id}.jpg` });
+  $('#share').onclick = () => shareSheet({ url: `${location.origin}/3d/${slug(c)}`, text: `${carTitle(c)} in 3D`, image: `${location.origin}/models/${modelOf(c)}.jpg` });
   const host = $('#host');
-  try { const m = await import('/viewer.js'); if (host.isConnected) stopModel = m.mount(host, c); } catch (e) { console.error(e); if (host.isConnected) host.innerHTML = '<p class="empty">The 3D model couldn\'t load. This needs a browser with WebGL.</p>'; }
+  try { const m = await import('/viewer.js'); if (host.isConnected) stopModel = m.mount(host, c.twin ? c.model3d : c); } catch (e) { console.error(e); if (host.isConnected) host.innerHTML = '<p class="empty">The 3D model couldn\'t load. This needs a browser with WebGL.</p>'; }
 }
 function go(v) {
   if (v !== 'cars') pruning = false;
@@ -365,12 +375,15 @@ function go(v) {
 }
 $('#nav').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go === 'cars') { group = null; mk = md = ''; pruning = false; } go(b.dataset.go); };
 async function start() {
+  // Malcolm's phone used to remember a passcode. Swap it for a normal sign-in, once.
+  const old = store.get('tcc-pass');
+  if (old) try { await api('/login', 'POST', { username: 'malcolm', password: old }); store.set('tcc-pass', null); } catch (e) { if (e.message === 'login') store.set('tcc-pass', null); }
   try { await load(); }
   catch (e) {
-    // A saved passcode that no longer works shouldn't stop anyone looking
-    if (code && ['passcode', 'setup'].includes(e.message)) { code = ''; store.set('tcc-pass', null); return start(); }
+    if (e.message === 'no_collection') store.set(SAVED, null);
     main.innerHTML = `<div class="empty"><p>${esc(say(e))}</p><button class="btn" id="retry">Try again</button></div>`; $('#retry').onclick = start; return;
   }
+  const scanNow = location.hash === '#scan'; if (scanNow) { history.replaceState(null, '', location.pathname); view = 'scan'; }
   $('#nav').hidden = false; tally(); if (view === 'cars') route(); else go(view);
 }
 start();

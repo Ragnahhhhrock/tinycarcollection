@@ -210,5 +210,7 @@ const PAGES = {
   'TC207': 'batmobile-tc207',
   'TC208': 'batman-arkham-knight-batmobile-tc208'
 };
-export const slug = (c) => PAGES[c.id];
-export const has3d = (c) => c.id in PAGES;
+// `twin` is the id of the same release in the starting collection, for cars other people have added
+export const modelOf = (c) => c.twin || c.id;
+export const slug = (c) => PAGES[modelOf(c)];
+export const has3d = (c) => Object.hasOwn(PAGES, modelOf(c));
