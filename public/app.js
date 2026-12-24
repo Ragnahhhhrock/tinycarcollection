@@ -1,4 +1,4 @@
-import { VIEWS, totals, family, day } from '/groups.js';
+import { VIEWS, totals, family, make, model, popularMakes, popularModels, day } from '/groups.js';
 import { shrink } from '/photo.js';
 import { slug, has3d } from '/slug.js';
 const $ = (s, r = document) => r.querySelector(s);
@@ -7,7 +7,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } } };
 const CAR = '<svg viewBox="0 0 64 28" aria-hidden="true"><path d="M3 20v-6l9-3 9-7h18l10 7 11 3v6h-5M17 20h29M8 20H3"/><circle cx="12.5" cy="20" r="4.5"/><circle cx="50.5" cy="20" r="4.5"/></svg>';
 let code = store.get('tcc-pass') || '', cars = [], view = 'cars', offline = false, owner = false;
-let q = '', filter = 'all', sort = 'bought', group = null, pruning = false, tview = 'category', scanDay = '', shots = [], found = null, stopModel = null;
+let q = '', filter = 'all', sort = 'bought', group = null, mk = '', md = '', pruning = false, tview = 'category', scanDay = '', shots = [], found = null, stopModel = null;
 
 const MSG = {
   passcode: "That passcode isn't right.", setup: 'No passcode has been set yet. Add APP_PASSCODE in Cloudflare first.', api_key: 'The Claude API key is missing or not accepted. Check ANTHROPIC_API_KEY in Cloudflare.',
@@ -74,11 +74,12 @@ const SORT = { bought: (a, b) => (b.bought || '').localeCompare(a.bought || '') 
 // Forgiving search: ignores accents and punctuation, treats gray and grey alike, any word order
 const plain = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/gray/g, 'grey').replace(/['’‘".,()]/g, '').replace(/[-–]/g, ' ');
 const squash = (t) => t.replace(/ /g, '');
-function shown() {
-  const w = plain(q).split(/\s+/).filter(Boolean);
+function shown(menus = false) {
+  const w = menus ? [] : plain(q).split(/\s+/).filter(Boolean);
   return cars.filter((c) => {
     if (filter === 'gone' ? !c.gone : c.qty < 1) return false;
     if (group && !group.test(c)) return false;
+    if (!menus && ((mk && make(c) !== mk) || (md && model(c) !== md))) return false;
     if (filter === 'check' && !c.check_note) return false;
     if (filter === 'more' && c.qty < 2) return false;
     if (filter === 'hunt' && !c.hunt) return false;
@@ -97,13 +98,28 @@ function list() {
   }).join('') || `<p class="empty">${cars.length ? (q ? 'You don\'t have a car matching that.' : 'No cars here.') : 'No cars yet. Tap Scan a car to add your first.'}</p>`;
   const n = l.reduce((t, c) => t + (gone ? c.gone : c.qty), 0); $('#count').textContent = `${n} ${n === 1 ? 'car' : 'cars'}`;
 }
+// Tap menus for makes and models. The counts follow whichever tab is open.
+function menus() {
+  if (filter === 'gone') { mk = md = ''; return ''; }
+  const pool = shown(true), keepOn = (l, on) => (on && !l.some((x) => x.name === on) ? [{ name: on, n: 0 }, ...l] : l);
+  const row = (key, all, l, on) => `<div class="menu" data-menu="${key}" role="group" aria-label="${all}"><button data-pick="" aria-pressed="${!on}">${all}</button>${keepOn(l, on).map((x) => `<button data-pick="${esc(x.name)}" aria-pressed="${x.name === on}">${esc(x.name)} <b>${x.n}</b></button>`).join('')}</div>`;
+  return `<div class="menus">${row('make', 'All makes', popularMakes(pool), mk)}${row('model', mk ? `All ${esc(mk)}` : 'All models', popularModels(pool, mk), md)}</div>`;
+}
+function pickMenu(e) {
+  const b = e.target.closest('button'); if (!b) return;
+  const key = b.closest('.menu').dataset.menu, v = b.dataset.pick, x = [...main.querySelectorAll('.menu')].map((m) => m.scrollLeft), y = scrollY;
+  if (key === 'make') { mk = mk === v ? '' : v; md = ''; x[1] = 0; } else md = md === v ? '' : v;
+  carsView(); main.querySelectorAll('.menu').forEach((m, i) => { m.scrollLeft = x[i]; }); scrollTo(0, y);
+  [...main.querySelectorAll(`[data-menu=${key}] button`)].find((n) => n.dataset.pick === v)?.focus({ preventScroll: true });
+}
 function carsView() {
   const have = own(), years = [...new Set(have.map((c) => c.year))].filter(Boolean).sort((a, b) => b - a), n = (f) => have.filter(f).length, ng = cars.reduce((t, c) => t + c.gone, 0);
   if (filter === 'gone' && !ng) filter = 'all';
   const nc = n((c) => c.check_note), tabs = [['all', 'All'], ...years.slice(0, 2).map((y) => [String(y), y]), ['more', 'Doubles'], ...(nc ? [['check', `To check (${nc})`]] : []), ...(n((c) => c.hunt) ? [['hunt', 'Treasure Hunts']] : []), ...(ng ? [['gone', `Removed (${ng})`]] : []), ...years.slice(2).map((y) => [String(y), y])];
   main.innerHTML = `${owner ? '' : '<a class="gift" href="/gift">Buying Malcolm a car? <b>Check if he has it</b></a>'}<div class="find"><form role="search"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input type="search" id="q" enterkeyhint="search" placeholder="Number, name or colour" aria-label="Search your cars" value="${esc(q)}"></label></form>
   <div class="tabs">${tabs.map(([k, t]) => `<button data-f="${k}" aria-pressed="${k === filter}">${t}</button>`).join('')}</div></div>
-  ${group ? `<div class="only"><span>Showing <strong>${esc(group.label)}</strong></span><button id="ungroup">Show all</button></div>` : q || filter !== 'all' ? '' : `<div class="count"><button data-total class="grand"><b>${sum(have)}</b><span>cars in total</span></button>${totals(have, 'category').map((g) => `<button data-fam="${esc(g.name)}"><b>${g.n}</b><span>${esc(g.name)}</span></button>`).join('')}</div>`}
+  ${menus()}
+  ${group ? `<div class="only"><span>Showing <strong>${esc(group.label)}</strong></span><button id="ungroup">Show all</button></div>` : q || mk || md || filter !== 'all' ? '' : `<div class="count"><button data-total class="grand"><b>${sum(have)}</b><span>cars in total</span></button>${totals(have, 'category').map((g) => `<button data-fam="${esc(g.name)}"><b>${g.n}</b><span>${esc(g.name)}</span></button>`).join('')}</div>`}
   <div class="sorter"><span id="count" role="status"></span><select id="sort" aria-label="Sort by"><option value="bought">Latest bought</option><option value="first">First bought</option><option value="name">Name</option><option value="year">Latest release</option><option value="old">Oldest release</option><option value="new">Just added</option></select>${filter === 'gone' ? '' : `<button id="prune" class="${pruning ? 'on' : ''}">${pruning ? 'Done' : 'Remove cars'}</button>`}</div>
   <div class="list" id="grid"></div>
   <div class="empty credit">Pictures and release details: <a href="https://hotwheels.fandom.com" target="_blank" rel="noopener">Hot Wheels Wiki</a> contributors. A personal project, not connected with Mattel.<button class="btn quiet" id="csv">Download as CSV</button><button class="btn quiet" id="lock">${owner ? 'Lock editing on this phone' : 'Unlock editing'}</button></div>`;
@@ -112,6 +128,7 @@ function carsView() {
   $('#sort').onchange = (e) => { sort = e.target.value; list(); };
   $('.find form').onsubmit = (e) => { e.preventDefault(); $('#q').blur(); };
   $('.tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; group = null; const x = $('.tabs').scrollLeft; carsView(); $('.tabs').scrollLeft = x; };
+  if ($('.menus')) $('.menus').onclick = pickMenu;
   $('#grid').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return; const id = b.dataset.gone || b.dataset.back || b.dataset.id, c = cars.find((x) => x.id === id);
     if (b.dataset.id) return open(id);
@@ -135,7 +152,7 @@ function totalsView() {
   main.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => {
     const v = VIEWS[tview], x = g[+b.dataset.g], p = x.parts[b.dataset.p];
     group = { label: p ? (tview === 'make' ? p.name : `${p.name}, ${x.name}`) : x.name, test: (c) => v.big(c) === x.name && (!p || v.small(c) === p.name) };
-    filter = 'all'; q = ''; go('cars');
+    filter = 'all'; q = mk = md = ''; go('cars');
   }; });
 }
 function csv() {
@@ -274,7 +291,7 @@ async function save(items) {
   try {
     const { saved } = await api('/items', 'POST', { items });
     found = null; shots = []; if (sheet.open) sheet.close();
-    await load(); tally(); filter = 'all'; q = ''; group = null; sort = 'new'; go('cars');
+    await load(); tally(); filter = 'all'; q = mk = md = ''; group = null; sort = 'new'; go('cars');
     const dup = saved.filter((s) => s.again).length; toast(`Added ${saved.length} ${saved.length === 1 ? 'car' : 'cars'}.${dup ? ` You already had ${dup} of them.` : ''}`); return true;
   } catch (e) { toast(say(e)); return false; }
 }
@@ -315,7 +332,7 @@ function go(v) {
   view = v; $('#nav').querySelectorAll('button').forEach((b) => (b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   ({ cars: carsView, totals: totalsView, scan: scanView, model: modelView })[v](); scrollTo(0, 0);
 }
-$('#nav').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go === 'cars') { group = null; pruning = false; } go(b.dataset.go); };
+$('#nav').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go === 'cars') { group = null; mk = md = ''; pruning = false; } go(b.dataset.go); };
 async function start() {
   try { await load(); }
   catch (e) {

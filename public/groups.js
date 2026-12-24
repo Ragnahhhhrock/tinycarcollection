@@ -19,6 +19,22 @@ const MAKE = [
   ...['Porsche', 'Lamborghini', 'McLaren', 'BMW', 'Audi', 'Mazda', 'Toyota', 'Lancia', 'Lotus', 'Pagani', 'Maserati', 'Tesla', 'Subaru', 'Mitsubishi', 'Jaguar', 'Bugatti', 'Koenigsegg', 'Volvo', 'Buick', 'Pontiac', 'Plymouth', 'Lincoln', 'Mercury', 'Cadillac', 'Fiat', 'Morris', 'Proton', 'Cupra', 'Renault', 'Peugeot', 'Hyundai', 'Kia', 'Jeep', 'Bentley', 'Rimac', 'Opel', 'GMC', 'Lucid', 'Rivian', 'Citro[eë]n', 'Alpine'].map((n) => [n.replace('[eë]', 'ë'), new RegExp(n, 'i')]),
 ];
 export const make = (c) => MAKE.find(([, r]) => r.test(c.name || ''))?.[0] || 'Hot Wheels originals and packs';
+// Versions of one car share a model (911 GT3 and 911 Turbo are both "911"). Anything not listed uses its own name.
+const MODEL = [
+  ['Batmobile', /batmobile/i], ['Warthog', /warthog/i], ['K.I.T.T.', /k\.i\.t\.t/i], ['911', /911|'96 porsche carrera/i], ['928', /\b928/], ['Mustang', /mustang|gt500|gt350/i], ['Ford GT', /ford gt\b(?!40)/i], ['Escort', /escort/i],
+  ['Huracán', /hurac[aá]n/i], ['RX-7', /rx-7/i], ['Viper', /viper/i], ['Corvette', /corvette/i], ['Camaro', /camaro/i], ['Silverado', /silverado/i], ['Firebird', /firebird/i], ['GT-R', /gt-rr?\b/i], ['Silvia and 180SX', /silvia|180sx/i],
+  ['Vantage', /vantage/i], ['quattro', /quattro/i], ['Civic', /civic/i], ['Supra', /supra/i], ['Mini Cooper', /mini cooper|morris mini/i], ['Delta', /lancia delta/i], ['M3', /\bm3\b/i], ['M4', /\bm4\b/i], ['McLaren F1', /mclaren f1/i], ['Huayra', /huayra/i],
+];
+export const model = (c) => {
+  const n = c.name || '', known = MODEL.find(([, r]) => r.test(n)); if (known) return known[0];
+  const m = make(c), short = n.replace(/^('\d\d|\d{4})\s+/, '').replace(new RegExp(`^(gordon murray automotive|${m}|chevy|vw|datsun|acura)\\s+`, 'i'), '');
+  return short || n;
+};
+// Quick menus: the makes, and the models within one make (or the popular ones across all makes)
+const NOT_MAKES = ['Film and fantasy', 'Hot Wheels originals and packs'];
+const tally = (cars, of) => { const t = new Map(); for (const c of cars) t.set(of(c), (t.get(of(c)) || 0) + c.qty); return [...t].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)); };
+export const popularMakes = (cars) => tally(cars, make).filter((x) => x.n > 1 && !NOT_MAKES.includes(x.name));
+export const popularModels = (cars, mk) => (mk ? tally(cars.filter((c) => make(c) === mk), model) : tally(cars.filter((c) => make(c) !== NOT_MAKES[1]), model).filter((x) => x.n > 1).slice(0, 14));
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const day = (d) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); return m ? `${+m[3]} ${MONTH[m[2] - 1].slice(0, 3)} ${m[1]}` : ''; };
 const by = (d) => (/^\d{4}-\d\d/.test(d || '') ? d : '');

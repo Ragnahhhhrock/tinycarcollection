@@ -132,6 +132,14 @@ dt,dd{margin:0;padding:9px 0;border-top:1px solid var(--line);font-size:15.5px;o
 .parts [aria-pressed=true]{background:var(--plate);border-color:var(--plate);color:#fff}
 .story{background:#fff;padding:6px 16px 20px}.story h2{font-size:28px}.story p{margin:6px 0 14px}
 input[type=range]{padding:0;accent-color:var(--go);border:0;background:none}
+/* make and model menus */
+.menus{background:#fff;border-bottom:1px solid var(--line);padding:10px 0 2px}
+.menu{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0 14px 8px}
+.menu::-webkit-scrollbar{display:none}
+.menu button{flex:none;border:1px solid var(--edge);background:#fff;color:var(--ink);border-radius:var(--r);min-height:44px;padding:0 13px;font-weight:600;font-size:15px}
+.menu button b{font-weight:400;color:var(--soft);margin-left:3px}
+.menu [aria-pressed=true],.menu [aria-pressed=true] b{background:var(--plate);border-color:var(--plate);color:#fff}
+.menu :focus-visible{outline-offset:-3px}
 /* counters */
 .count{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:12px 14px 2px}
 .count::-webkit-scrollbar{display:none}
