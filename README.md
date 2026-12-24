@@ -1,0 +1,29 @@
+# Tiny Car Collection
+
+A phone-first catalogue for carded 1:64 cars. Photograph new purchases, and each car is read, matched to its exact release on the [Hot Wheels Wiki](https://hotwheels.fandom.com) and added to the collection.
+
+Live: https://tinycarcollection.malgordon.com
+
+## How it works
+- `public/`: the phone app (no framework). Cars, Scan and 3D.
+- `src/worker.js`: Cloudflare Worker. Serves the app, checks the passcode, stores the collection in D1.
+- `src/claude.js`: sends photos to Claude to read every card, then takes a second look against wiki pictures when a number was sold in several colours.
+- `src/match.js`: matches what was read to `data/catalogue.json` (every mainline release on the wiki, 2015 to 2027).
+- `data/collection.json`: the starting collection. The Worker loads it into the empty database on first use, once.
+- `viewer/main.js`: the 3D pickup. Run `npm run build` after changing it.
+- `tools/export.py`: makes the spreadsheet, CSV and SQLite copies.
+
+## Set up (once)
+1. Cloudflare dashboard > Workers & Pages > Create > import this repository, with the project name `tinycarcollection`. Every push to `main` then deploys (`npx wrangler deploy`).
+2. On the Worker: Settings > Variables and secrets, add two secrets:
+   - `ANTHROPIC_API_KEY`: a Claude API key
+   - `APP_PASSCODE`: a passcode of your choice, to open the app
+3. Open the site on your phone, enter the passcode, then Share > Add to Home Screen.
+
+The database (`tinycarcollection`, D1) already exists and is named in `wrangler.toml`. The model is `MODEL` in the same file.
+
+## Develop
+`npm install`, put the two secrets in `.dev.vars`, then `npm run dev`. `npm test` checks matching.
+
+## Credits
+Release details and pictures come from Hot Wheels Wiki contributors. Pictures are loaded from the wiki, not copied here. This is a personal project, not connected with Mattel.

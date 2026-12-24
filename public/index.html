@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tiny Car Collection</title>
+<meta name="description" content="Snap a carded 1:64 car and it's identified and added to your collection.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#17324d">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top"><h1>Tiny Car Collection</h1><p id="tally" aria-live="polite"></p></header>
+<main id="main"></main>
+<nav class="bar" id="nav" hidden aria-label="Main">
+  <button data-go="cars"><svg viewBox="0 0 24 24"><path d="M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z"/></svg>Cars</button>
+  <button data-go="scan" class="snap"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>Scan</button>
+  <button data-go="model"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>3D</button>
+</nav>
+<dialog id="sheet" aria-label="Car details"></dialog>
+<div id="toast" role="status"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

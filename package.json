@@ -1,0 +1,1 @@
+{"name":"tinycarcollection","private":true,"type":"module","scripts":{"build":"esbuild viewer/main.js --bundle --minify --format=esm --outfile=public/viewer.js","test":"node --test","dev":"wrangler dev"},"devDependencies":{"@fontsource/barlow-condensed":"^5.3.1","esbuild":"^0.28.2","three":"^0.188.0","wrangler":"^4.177.0"}}

@@ -1,0 +1,125 @@
+import catalogue from '../data/catalogue.json';
+import seed from '../data/collection.json';
+import { match, nameScore, toRelease } from './match.js';
+import { readCards, pickColours } from './claude.js';
+
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const COLS = ['id', 'toy', 'name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'wiki_colour', 'type', 'qty', 'hunt', 'exclusive', 'variant', 'image', 'page', 'designer', 'debut', 'produced', 'wheels', 'decoration', 'base', 'windows', 'interior', 'country', 'check_note', 'photos', 'note', 'added_at'];
+const EDIT = ['name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'type', 'qty', 'hunt', 'check_note', 'note', 'toy', 'image', 'page', 'variant', 'exclusive'];
+const NUMS = new Set(['year', 'num', 'total', 'qty']);
+
+let ready;
+async function setup(db) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS items (${COLS.map((c) => `${c} ${c === 'id' ? 'TEXT PRIMARY KEY' : NUMS.has(c) ? 'INTEGER NOT NULL DEFAULT 0' : "TEXT NOT NULL DEFAULT ''"}`).join(', ')})`),
+    db.prepare('CREATE TABLE IF NOT EXISTS scans (item_id TEXT PRIMARY KEY, jpeg TEXT NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)'),
+  ]);
+  // First run only: load the 2015-2027 collection. The marker stops deleted cars coming back.
+  if (await db.prepare("SELECT 1 FROM meta WHERE k='seeded'").first()) return;
+  const stmts = seed.map((s) => insert(db, { ...s, added_at: s.new ? '2026-12-24' : '2026-10-25' }));
+  await db.batch([...stmts, db.prepare("INSERT OR IGNORE INTO meta VALUES ('seeded','1')")]);
+}
+function insert(db, it) {
+  return db.prepare(`INSERT OR IGNORE INTO items (${COLS.join(',')}) VALUES (${COLS.map(() => '?').join(',')})`)
+    .bind(...COLS.map((c) => (NUMS.has(c) ? Math.trunc(+it[c]) || 0 : String(it[c] ?? '').slice(0, 600))));
+}
+
+async function same(a, b) {
+  const h = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const [x, y] = await Promise.all([h(a), h(b)]);
+  let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+  return d === 0;
+}
+
+const safeImage = (u) => (/^https:\/\/static\.wikia\.nocookie\.net\/hotwheels\/images\/[^\s"'<>]+$/.test(u || '') ? u : '');
+
+async function scan(req, env) {
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'api_key' }, 503);
+  const { photos } = await req.json();
+  if (!Array.isArray(photos) || !photos.length || photos.length > 4 || photos.some((p) => typeof p !== 'string' || p.length > 6e6 || !/^[A-Za-z0-9+/=]+$/.test(p))) return json({ error: 'bad_photo' }, 400);
+  const read = await readCards(env, photos);
+  const cars = read.slice(0, 40).map((c) => {
+    const m = match(catalogue, c);
+    return { ...c, strong: m.strong && c.legible, options: m.groups[0]?.options || [], others: m.groups.slice(1).map((g) => g.options[0]), choice: 0, colour_checked: m.groups[0]?.options.length === 1 };
+  });
+  try { await pickColours(env, photos, cars); } catch (e) { console.log('colour check skipped', e.message); }
+  return json({ cars });
+}
+
+async function api(req, env, url) {
+  const path = url.pathname.slice(4), db = env.DB;
+  if (!env.APP_PASSCODE) return json({ error: 'setup' }, 503);
+  const given = req.headers.get('x-passcode') || '';
+  if (!(await same(given, env.APP_PASSCODE))) {
+    if (env.LIMITER && !(await env.LIMITER.limit({ key: 'login:' + req.headers.get('cf-connecting-ip') })).success) return json({ error: 'slow_down' }, 429);
+    return json({ error: 'passcode' }, 401);
+  }
+  ready ||= setup(db).catch((e) => { ready = null; throw e; });
+  await ready;
+
+  if (path === '/items' && req.method === 'GET') {
+    const { results } = await db.prepare('SELECT items.*, scans.item_id IS NOT NULL AS has_scan FROM items LEFT JOIN scans ON scans.item_id = items.id').all();
+    return json({ items: results });
+  }
+  if (path === '/scan' && req.method === 'POST') {
+    if (env.LIMITER && !(await env.LIMITER.limit({ key: 'scan' })).success) return json({ error: 'slow_down' }, 429);
+    return scan(req, env);
+  }
+  if (path === '/search') {
+    const q = (url.searchParams.get('q') || '').trim();
+    if (q.length < 2) return json({ results: [] });
+    const lq = q.toLowerCase(), y = /\b(20[12]\d)\b/.exec(q)?.[1], text = lq.replace(/\b20[12]\d\b/, '').trim();
+    const res = catalogue.filter((r) => (!y || r[0] === +y) && (r[1].toLowerCase() === text || r[3].toLowerCase().includes(text) || (text.length > 4 && nameScore(text, r[3]) > 0.6)))
+      .sort((a, b) => b[0] - a[0]).slice(0, 60).map(toRelease);
+    return json({ results: res });
+  }
+  // Add cars. The same release bumps the quantity instead of making a second entry.
+  if (path === '/items' && req.method === 'POST') {
+    const { items } = await req.json();
+    if (!Array.isArray(items) || !items.length || items.length > 40) return json({ error: 'bad_items' }, 400);
+    const saved = [];
+    for (const raw of items) {
+      const it = { ...raw, image: safeImage(raw.image), qty: Math.min(99, Math.max(1, +raw.qty || 1)) };
+      if (!String(it.name || '').trim()) continue;
+      const have = it.toy && it.year ? await db.prepare('SELECT id FROM items WHERE toy = ? AND year = ?').bind(it.toy, +it.year).first() : null;
+      if (have) { await db.prepare('UPDATE items SET qty = qty + ? WHERE id = ?').bind(it.qty, have.id).run(); saved.push({ id: have.id, again: true }); continue; }
+      it.id = 'TC' + crypto.randomUUID().slice(0, 8); it.added_at = new Date().toISOString();
+      await insert(db, it).run();
+      if (typeof raw.photo_jpeg === 'string' && raw.photo_jpeg.length < 4e5 && /^[A-Za-z0-9+/=]+$/.test(raw.photo_jpeg)) await db.prepare('INSERT OR REPLACE INTO scans VALUES (?,?)').bind(it.id, raw.photo_jpeg).run();
+      saved.push({ id: it.id });
+    }
+    return json({ saved });
+  }
+  const id = /^\/items\/([\w-]+)$/.exec(path)?.[1];
+  if (id && req.method === 'PATCH') {
+    const b = await req.json(), keys = EDIT.filter((k) => k in b);
+    if ('image' in b) b.image = safeImage(b.image);
+    if ('qty' in b) b.qty = Math.min(99, Math.max(1, +b.qty || 1));
+    if (keys.length) await db.prepare(`UPDATE items SET ${keys.map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...keys.map((k) => (NUMS.has(k) ? Math.trunc(+b[k]) || 0 : String(b[k] ?? '').slice(0, 600))), id).run();
+    return json({ item: await db.prepare('SELECT * FROM items WHERE id = ?').bind(id).first() });
+  }
+  if (id && req.method === 'DELETE') {
+    await db.batch([db.prepare('DELETE FROM items WHERE id = ?').bind(id), db.prepare('DELETE FROM scans WHERE item_id = ?').bind(id)]);
+    return json({ ok: true });
+  }
+  const sid = /^\/scans\/([\w-]+)$/.exec(path)?.[1];
+  if (sid) { const r = await db.prepare('SELECT jpeg FROM scans WHERE item_id = ?').bind(sid).first(); return r ? json(r) : json({ error: 'not_found' }, 404); }
+  return json({ error: 'not_found' }, 404);
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith('/api/')) {
+      try { return await api(req, env, url); } catch (e) { console.log('error', e.stack || e); return json({ error: e.code || 'server' }, e.code ? 502 : 500); }
+    }
+    const asset = await env.ASSETS.fetch(req);
+    const res = new Response(asset.body, asset);
+    const h = res.headers;
+    h.set('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://static.wikia.nocookie.net; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer'); h.set('x-robots-tag', 'noindex');
+    h.set('strict-transport-security', 'max-age=31536000'); h.set('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
+    return res;
+  },
+};
