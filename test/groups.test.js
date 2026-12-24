@@ -1,0 +1,8 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+import { VIEWS, totals } from '../public/groups.js';
+const cars = JSON.parse(fs.readFileSync(new URL('../data/collection.json', import.meta.url))), all = cars.reduce((n, c) => n + c.qty, 0);
+for (const k of Object.keys(VIEWS)) test(`totals by ${k} add up`, () => {
+  const g = totals(cars, k); assert.equal(g.reduce((n, x) => n + x.n, 0), all);
+  for (const x of g) assert.equal(x.parts.reduce((n, p) => n + p.n, 0), x.n);
+  if (process.env.SHOW) for (const x of g) console.log(k, x.name, x.n, x.parts.map((p) => p.name + ' ' + p.n).join(', ').slice(0, 260));
+});

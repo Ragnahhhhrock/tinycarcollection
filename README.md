@@ -33,3 +33,9 @@ Release details and pictures come from Hot Wheels Wiki contributors. Pictures ar
 The "Number Plate" design: each car leads with its card number on a blue plate. Tokens are at the top of `public/style.css`. Type is Saira and Saira Condensed (SIL Open Font License), served from `public/fonts`.
 
 `python3 tools/images.py` redraws the share images (`og-image.png` 1200×630, `og-square.png` 1200×1200) using the 3D model.
+
+## Dates, totals and removing cars
+
+- `bought` is the day the photo was taken. `bought_by = 1` means the car was only seen on a display photo, so it was owned by then. New scans read the date from the photo.
+- `public/groups.js` sorts cars into categories and makes for the Totals screen. Add new series there.
+- Removing a car lowers `qty` and raises `gone`, so it can be put back. "Delete for good" is only offered on removed cars.

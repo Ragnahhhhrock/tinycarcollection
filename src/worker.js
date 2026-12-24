@@ -4,9 +4,9 @@ import { match, nameScore, toRelease } from './match.js';
 import { readCards, pickColours } from './claude.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const COLS = ['id', 'toy', 'name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'wiki_colour', 'type', 'qty', 'hunt', 'exclusive', 'variant', 'image', 'page', 'designer', 'debut', 'produced', 'wheels', 'decoration', 'base', 'windows', 'interior', 'country', 'check_note', 'photos', 'note', 'added_at'];
-const EDIT = ['name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'type', 'qty', 'hunt', 'check_note', 'note', 'toy', 'image', 'page', 'variant', 'exclusive'];
-const NUMS = new Set(['year', 'num', 'total', 'qty']);
+const COLS = ['id', 'toy', 'name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'wiki_colour', 'type', 'qty', 'hunt', 'exclusive', 'variant', 'image', 'page', 'designer', 'debut', 'produced', 'wheels', 'decoration', 'base', 'windows', 'interior', 'country', 'check_note', 'photos', 'note', 'added_at', 'bought', 'bought_by', 'gone', 'gone_at'];
+const EDIT = ['name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'type', 'qty', 'hunt', 'check_note', 'note', 'toy', 'image', 'page', 'variant', 'exclusive', 'bought', 'bought_by', 'gone', 'gone_at', 'wiki_colour', 'designer', 'debut', 'produced', 'wheels', 'decoration', 'base', 'windows', 'interior', 'country'];
+const NUMS = new Set(['year', 'num', 'total', 'qty', 'bought_by', 'gone']);
 
 let ready;
 async function setup(db) {
@@ -14,6 +14,13 @@ async function setup(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS items (${COLS.map((c) => `${c} ${c === 'id' ? 'TEXT PRIMARY KEY' : NUMS.has(c) ? 'INTEGER NOT NULL DEFAULT 0' : "TEXT NOT NULL DEFAULT ''"}`).join(', ')})`),
     db.prepare('CREATE TABLE IF NOT EXISTS scans (item_id TEXT PRIMARY KEY, jpeg TEXT NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)'),
+  ]);
+  // Older databases: add the newer columns, then fill purchase dates once from the photo dates
+  const has = new Set((await db.prepare('PRAGMA table_info(items)').all()).results.map((r) => r.name));
+  for (const c of COLS) if (!has.has(c)) await db.prepare(`ALTER TABLE items ADD COLUMN ${c} ${NUMS.has(c) ? 'INTEGER NOT NULL DEFAULT 0' : "TEXT NOT NULL DEFAULT ''"}`).run();
+  if (!(await db.prepare("SELECT 1 FROM meta WHERE k='dated'").first())) await db.batch([
+    ...seed.map((s) => db.prepare("UPDATE items SET bought = ?, bought_by = ?, photos = ? WHERE id = ? AND bought = ''").bind(s.bought, s.bought_by, s.photos, s.id)),
+    db.prepare("INSERT OR IGNORE INTO meta VALUES ('dated','1')"),
   ]);
   // First run only: load the 2015-2027 collection. The marker stops deleted cars coming back.
   if (await db.prepare("SELECT 1 FROM meta WHERE k='seeded'").first()) return;
@@ -32,6 +39,7 @@ async function same(a, b) {
   return d === 0;
 }
 
+const safeDate = (d) => (/^20\d\d-[01]\d-[0-3]\d$/.test(d || '') ? d : '');
 const safeImage = (u) => (/^https:\/\/static\.wikia\.nocookie\.net\/hotwheels\/images\/[^\s"'<>]+$/.test(u || '') ? u : '');
 
 async function scan(req, env) {
@@ -86,10 +94,11 @@ async function api(req, env, url) {
     if (!Array.isArray(items) || !items.length || items.length > 40) return json({ error: 'bad_items' }, 400);
     const saved = [];
     for (const raw of items) {
-      const it = { ...raw, image: safeImage(raw.image), qty: Math.min(99, Math.max(1, +raw.qty || 1)) };
+      const it = { ...raw, image: safeImage(raw.image), qty: Math.min(99, Math.max(1, +raw.qty || 1)), bought: safeDate(raw.bought), bought_by: 0, gone: 0, gone_at: '' };
       if (!String(it.name || '').trim()) continue;
-      const have = it.toy && it.year ? await db.prepare('SELECT id FROM items WHERE toy = ? AND year = ?').bind(it.toy, +it.year).first() : null;
-      if (have) { await db.prepare('UPDATE items SET qty = qty + ? WHERE id = ?').bind(it.qty, have.id).run(); saved.push({ id: have.id, again: true }); continue; }
+      const have = it.toy && it.year ? await db.prepare('SELECT id, qty FROM items WHERE toy = ? AND year = ?').bind(it.toy, +it.year).first() : null;
+      if (have) { await db.prepare('UPDATE items SET qty = qty + ? WHERE id = ?').bind(it.qty, have.id).run(); if (!have.qty) await db.prepare('UPDATE items SET bought = ?, bought_by = 0, added_at = ? WHERE id = ?').bind(it.bought, new Date().toISOString(), have.id).run(); // bought again after giving it away
+        saved.push({ id: have.id, again: have.qty > 0 }); continue; }
       it.id = 'TC' + crypto.randomUUID().slice(0, 8); it.added_at = new Date().toISOString();
       await insert(db, it).run();
       if (typeof raw.photo_jpeg === 'string' && raw.photo_jpeg.length < 4e5 && /^[A-Za-z0-9+/=]+$/.test(raw.photo_jpeg)) await db.prepare('INSERT OR REPLACE INTO scans VALUES (?,?)').bind(it.id, raw.photo_jpeg).run();
@@ -101,7 +110,8 @@ async function api(req, env, url) {
   if (id && req.method === 'PATCH') {
     const b = await req.json(), keys = EDIT.filter((k) => k in b);
     if ('image' in b) b.image = safeImage(b.image);
-    if ('qty' in b) b.qty = Math.min(99, Math.max(1, +b.qty || 1));
+    if ('qty' in b) b.qty = Math.min(99, Math.max(0, Math.trunc(+b.qty) || 0));
+    if ('bought' in b) b.bought = safeDate(b.bought);
     if (keys.length) await db.prepare(`UPDATE items SET ${keys.map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...keys.map((k) => (NUMS.has(k) ? Math.trunc(+b[k]) || 0 : String(b[k] ?? '').slice(0, 600))), id).run();
     return json({ item: await db.prepare('SELECT * FROM items WHERE id = ?').bind(id).first() });
   }
