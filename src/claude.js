@@ -38,9 +38,9 @@ const PROMPT = `These photos show 1:64 toy cars bought by a collector, mostly on
 - Ignore cars that are only in the background, such as on a shop shelf.
 - Return an empty list if there are no toy cars.`;
 
-const image = (data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+export const image = (data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
 
-async function ask(env, content, schema, effort) {
+export async function ask(env, content, schema, effort) {
   let r;
   for (let i = 0; i < 2; i++) {
     r = await fetch(env.ANTHROPIC_URL || API, {
@@ -72,7 +72,7 @@ export async function readCards(env, photos) {
   return (await ask(env, [...content, { type: 'text', text: PROMPT }], SCAN, 'medium')).cars;
 }
 
-const toB64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+export const toB64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 
 // Second look: same card number, several colours. Compare the photo with the wiki pictures.
 export async function pickColours(env, photos, cars) {

@@ -1,4 +1,6 @@
 import { VIEWS, totals, family, day } from '/groups.js';
+import { shrink } from '/photo.js';
+import { slug, has3d } from '/slug.js';
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main'), sheet = $('#sheet');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -99,7 +101,7 @@ function carsView() {
   const have = own(), years = [...new Set(have.map((c) => c.year))].filter(Boolean).sort((a, b) => b - a), n = (f) => have.filter(f).length, ng = cars.reduce((t, c) => t + c.gone, 0);
   if (filter === 'gone' && !ng) filter = 'all';
   const nc = n((c) => c.check_note), tabs = [['all', 'All'], ...years.slice(0, 2).map((y) => [String(y), y]), ['more', 'Doubles'], ...(nc ? [['check', `To check (${nc})`]] : []), ...(n((c) => c.hunt) ? [['hunt', 'Treasure Hunts']] : []), ...(ng ? [['gone', `Removed (${ng})`]] : []), ...years.slice(2).map((y) => [String(y), y])];
-  main.innerHTML = `<div class="find"><form role="search"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input type="search" id="q" enterkeyhint="search" placeholder="Number, name or colour" aria-label="Search your cars" value="${esc(q)}"></label></form>
+  main.innerHTML = `${owner ? '' : '<a class="gift" href="/gift">Buying Malcolm a car? <b>Check if he has it</b></a>'}<div class="find"><form role="search"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input type="search" id="q" enterkeyhint="search" placeholder="Number, name or colour" aria-label="Search your cars" value="${esc(q)}"></label></form>
   <div class="tabs">${tabs.map(([k, t]) => `<button data-f="${k}" aria-pressed="${k === filter}">${t}</button>`).join('')}</div></div>
   ${group ? `<div class="only"><span>Showing <strong>${esc(group.label)}</strong></span><button id="ungroup">Show all</button></div>` : q || filter !== 'all' ? '' : `<div class="count"><button data-total class="grand"><b>${sum(have)}</b><span>cars in total</span></button>${totals(have, 'category').map((g) => `<button data-fam="${esc(g.name)}"><b>${g.n}</b><span>${esc(g.name)}</span></button>`).join('')}</div>`}
   <div class="sorter"><span id="count" role="status"></span><select id="sort" aria-label="Sort by"><option value="bought">Latest bought</option><option value="first">First bought</option><option value="name">Name</option><option value="year">Latest release</option><option value="old">Oldest release</option><option value="new">Just added</option></select>${filter === 'gone' ? '' : `<button id="prune" class="${pruning ? 'on' : ''}">${pruning ? 'Done' : 'Remove cars'}</button>`}</div>
@@ -157,9 +159,9 @@ function open(id) {
   <div class="two"><button class="btn bad" id="del">${c.qty > 1 ? 'Remove one' : 'Remove from collection'}</button><button class="btn" id="edit">Edit details</button></div>` : `<div class="stack"><button class="btn go" id="back">Put back in collection</button><button class="btn quiet bad" id="wipe">Delete for good</button></div>`}
   <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl><div id="own"></div>
   ${owner ? `<label>Your note<input id="note" maxlength="300" value="${esc(c.note)}" placeholder="Where you got it, what you paid"></label>` : ''}
-  <div class="stack">${/Silverado/.test(c.name) && c.toy === 'JMT29' ? '<button class="btn go" id="see3d">Explore in 3D</button>' : ''}${c.page ? `<a class="btn" target="_blank" rel="noopener" href="https://hotwheels.fandom.com/wiki/${esc(c.page)}">Open wiki page</a>` : ''}</div>
+  <div class="stack">${has3d(c) ? '<button class="btn go" id="see3d">Explore in 3D</button>' : ''}${c.page ? `<a class="btn" target="_blank" rel="noopener" href="https://hotwheels.fandom.com/wiki/${esc(c.page)}">Open wiki page</a>` : ''}</div>
   ${c.image ? '<p class="credit" style="margin-top:12px">Picture and details: Hot Wheels Wiki contributors.</p>' : ''}</div>`);
-  if ($('#see3d')) $('#see3d').onclick = () => { sheet.close(); go('model'); };
+  if ($('#see3d')) $('#see3d').onclick = () => { sheet.close(); modelId = c.id; go('model'); };
   const on = (sel, fn) => { const e = $(sel, sheet); if (e) e.onclick = () => asOwner(fn); };
   on('#less', () => removeOne(c)); on('#del', () => removeOne(c)); on('#back', () => putBack(c));
   on('#plus', async () => { if (await change(c, { qty: c.qty + 1 })) { open(c.id); refresh(); } });
@@ -188,12 +190,6 @@ function form(c, done) {
 }
 
 /* ---------- scan ---------- */
-async function shrink(file, max, quality) {
-  const im = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }));
-  const s = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas');
-  cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-  return cv.toDataURL('image/jpeg', quality);
-}
 // The day a photo was taken, from its own data. Falls back to the file's date.
 async function takenOn(file) {
   try {
@@ -298,9 +294,20 @@ function lookup(text, done) {
 }
 
 /* ---------- navigation ---------- */
+// 3D: one model at a time, with a list to jump to any other car
+let modelId = 'TC125';
 async function modelView() {
-  main.innerHTML = '<div class="stage" id="stage"><p>Loading the model…</p></div>';
-  try { const m = await import('/viewer.js'); if (view === 'model') stopModel = m.mount(main); } catch { main.innerHTML = '<p class="empty">The 3D model couldn\'t load. This needs a browser with WebGL.</p>'; }
+  const all = own().filter(has3d).sort(byName), c = cars.find((x) => x.id === modelId && has3d(x)) || all[0];
+  if (!c) { main.innerHTML = '<p class="empty">No 3D models yet.</p>'; return; }
+  const list = all.includes(c) ? all : [c, ...all], step = (n) => list[(list.indexOf(c) + n + list.length) % list.length].id, show = (id) => { modelId = id; go('model'); };
+  main.innerHTML = `<div class="pick"><button id="prev" aria-label="Previous car">‹</button><select id="which" aria-label="Choose a car">${list.map((x) => `<option value="${esc(x.id)}" ${x === c ? 'selected' : ''}>${esc(x.name)}, ${esc(x.colour)}</option>`).join('')}</select><button id="next" aria-label="Next car">›</button></div><div id="host"><div class="stage"><p>Loading the model…</p></div></div><div class="panel"><button class="btn" id="share">Share this model</button><button class="btn quiet" id="details">Car details</button></div>`;
+  $('#which').onchange = (e) => show(e.target.value); $('#prev').onclick = () => show(step(-1)); $('#next').onclick = () => show(step(1)); $('#details').onclick = () => open(c.id);
+  $('#share').onclick = async () => {
+    const url = `${location.origin}/3d/${slug(c)}`;
+    try { if (navigator.share) await navigator.share({ title: `${c.name} in 3D`, url }); else { await navigator.clipboard.writeText(url); toast('Link copied'); } } catch (e) { if (e.name !== 'AbortError') toast(url); }
+  };
+  const host = $('#host');
+  try { const m = await import('/viewer.js'); if (host.isConnected) stopModel = m.mount(host, c); } catch (e) { console.error(e); if (host.isConnected) host.innerHTML = '<p class="empty">The 3D model couldn\'t load. This needs a browser with WebGL.</p>'; }
 }
 function go(v) {
   if (v !== 'cars') pruning = false;

@@ -10,7 +10,7 @@ Live: https://tinycarcollection.malgordon.com
 - `src/claude.js`: sends photos to Claude to read every card, then takes a second look against wiki pictures when a number was sold in several colours.
 - `src/match.js`: matches what was read to `data/catalogue.json` (every mainline release on the wiki, 2015 to 2027).
 - `data/collection.json`: the starting collection. The Worker loads it into the empty database on first use, once.
-- `viewer/main.js`: the 3D pickup. Run `npm run build` after changing it.
+- `viewer/`: the 3D models. `castings.js` has each body shape, `looks.js` each car's paint, `specials.js` the ones that aren't cars, `silverado.js` the first hand-built one, and `kit.js` the builder. Run `npm run build` after changing any of them.
 - `public/cars/`: my own photo of each car in the starting collection, cropped to that car, named by its id.
 - `tools/export.py`: makes the spreadsheet, CSV and SQLite copies.
 
@@ -40,3 +40,9 @@ The "Number Plate" design: each car leads with its card number on a blue plate. 
 - `bought` is the day the photo was taken. `bought_by = 1` means the car was only seen on a display photo, so it was owned by then. New scans read the date from the photo.
 - `public/groups.js` sorts cars into categories and makes for the Totals screen. Add new series there.
 - Removing a car lowers `qty` and raises `gone`, so it can be put back. "Delete for good" is only offered on removed cars.
+
+## Gift check and 3D links
+
+- `/gift` is for friends and family, with no passcode. They photograph a car and get Yes, No or Not sure. A new colour of a car I have counts as No. Logic is in `src/check.js`. Photos are not stored. Limits: 10 checks a minute per person, and `CHECKS_PER_DAY` in total (`wrangler.toml`).
+- `/3d/<car>` is a shareable page for one 3D model, such as `/3d/83-chevy-silverado`. Addresses are listed in `public/slug.js`, and link preview pictures are in `public/models/`.
+- Cars scanned in later don't have a 3D model until one is added in `viewer/`.

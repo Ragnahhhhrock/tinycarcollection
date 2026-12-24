@@ -2,6 +2,8 @@ import catalogue from '../data/catalogue.json';
 import seed from '../data/collection.json';
 import { match, nameScore, toRelease } from './match.js';
 import { readCards, pickColours } from './claude.js';
+import { check } from './check.js';
+import { slug } from '../public/slug.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const COLS = ['id', 'toy', 'name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'wiki_colour', 'type', 'qty', 'hunt', 'exclusive', 'variant', 'image', 'page', 'designer', 'debut', 'produced', 'wheels', 'decoration', 'base', 'windows', 'interior', 'country', 'check_note', 'photos', 'note', 'added_at', 'bought', 'bought_by', 'gone', 'gone_at'];
@@ -55,6 +57,22 @@ async function scan(req, env) {
   return json({ cars });
 }
 
+// Open to anyone, so it is capped per person per minute and in total per day to protect the API credit
+async function giftCheck(req, env, db) {
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'off' }, 503);
+  if (env.CHECKS && !(await env.CHECKS.limit({ key: req.headers.get('cf-connecting-ip') || 'x' })).success) return json({ error: 'slow_down' }, 429);
+  const { photo } = await req.json().catch(() => ({}));
+  if (typeof photo !== 'string' || photo.length > 3e6 || !/^\/9j\/[A-Za-z0-9+/=]+$/.test(photo)) return json({ error: 'bad_photo' }, 400);
+  const key = 'checks:' + new Date().toISOString().slice(0, 10);
+  const [, used] = await db.batch([
+    db.prepare("DELETE FROM meta WHERE k LIKE 'checks:%' AND k <> ?").bind(key),
+    db.prepare("INSERT INTO meta VALUES (?, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1 RETURNING v").bind(key),
+  ]);
+  if (+used.results[0].v > (+env.CHECKS_PER_DAY || 100)) return json({ error: 'limit' }, 429);
+  const { results } = await db.prepare('SELECT id, toy, name, year, colour, wiki_colour, image FROM items WHERE qty > 0').all();
+  return json({ cars: await check(env, catalogue, results, photo) });
+}
+
 async function api(req, env, url) {
   const path = url.pathname.slice(4), db = env.DB;
   // Before the passcode check, so the collection is in place as soon as the app is deployed
@@ -66,6 +84,7 @@ async function api(req, env, url) {
     const { results } = await db.prepare('SELECT * FROM items').all();
     return json({ items: results.map((r) => ({ ...r, note: '' })), owner: false });
   }
+  if (path === '/check' && req.method === 'POST') return giftCheck(req, env, db);
   if (!env.APP_PASSCODE) return json({ error: 'setup' }, 503);
   if (!(await same(given, env.APP_PASSCODE))) {
     if (env.LIMITER && !(await env.LIMITER.limit({ key: 'login:' + req.headers.get('cf-connecting-ip') })).success) return json({ error: 'slow_down' }, 429);
@@ -130,8 +149,11 @@ export default {
     if (url.pathname.startsWith('/api/')) {
       try { return await api(req, env, url); } catch (e) { console.log('error', e.stack || e); return json({ error: e.code || 'server' }, e.code ? 502 : 500); }
     }
-    const asset = await env.ASSETS.fetch(req);
-    const res = new Response(asset.body, asset);
+    // Shareable 3D page for one car, with its name in the link preview
+    const want = /^\/3d\/([a-z0-9-]+)\/?$/.exec(url.pathname)?.[1];
+    const car = want && seed.find((c) => slug(c) === want);
+    const asset = await env.ASSETS.fetch(car ? new Request(new URL('/3d', url)) : /^\/3d\/?$/.test(url.pathname) ? new Request(new URL('/not-found', url)) : req);
+    const res = car ? new Response((await asset.text()).replace(/{{(name|slug|id|car)}}/g, (_, k) => ({ name: car.name, slug: want, id: car.id, car: JSON.stringify(car) })[k].replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`)), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(asset.body, asset);
     const h = res.headers;
     h.set('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://static.wikia.nocookie.net; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer'); h.set('x-robots-tag', 'noindex');
