@@ -59,3 +59,7 @@ The "Number Plate" design: each car leads with its card number on a blue plate. 
 - `/<make>`, `/<make>/<model>` and `/<make>/<model>/<name-and-colour>` are shareable pages, such as `/porsche/911/porsche-911-gt3-rs-turquoise`. `public/paths.js` works the addresses out, `src/preview.js` fills in the link preview, and `public/share.js` makes the share buttons.
 - `/3d/<car>` is a shareable page for one 3D model, such as `/3d/83-chevy-silverado`. Addresses are listed in `public/slug.js`, and link preview pictures are in `public/models/`.
 - Cars scanned in later don't have a 3D model until one is added in `viewer/`.
+
+## How-to animation
+
+`public/howto.js` draws the "how the photo check works" animation. Visitors see it on the home page in the yellow strip (owners don't). `python3 tools/film_howto.py out.mp4` films the same animation as a 1080x1920 video.

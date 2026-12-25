@@ -3,6 +3,7 @@ import { shrink } from '/photo.js';
 import { slug, has3d, modelOf } from '/slug.js';
 import { find, under, carPath, listPath, carTitle, listTitle } from '/paths.js';
 import { shareRow } from '/share.js';
+import { howStrip } from '/howto.js';
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main'), sheet = $('#sheet');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,7 +13,7 @@ const CAR = '<svg viewBox="0 0 64 28" aria-hidden="true"><path d="M3 20v-6l9-3 9
 const USER = /^\/u\/([a-z0-9-]+)/.exec(location.pathname)?.[1] || 'malcolm', BASE = USER === 'malcolm' ? '' : `/u/${USER}`, SAVED = `tcc-cars${BASE}`;
 let who = { username: USER, name: USER === 'malcolm' ? 'Malcolm' : USER, base: BASE }, me = null, scans = 5;
 let cars = [], view = 'cars', offline = false, owner = false;
-let q = '', filter = 'all', sort = 'bought', group = null, mk = '', md = '', pruning = false, tview = 'category', scanDay = '', shots = [], found = null, stopModel = null;
+let q = '', filter = 'all', sort = 'bought', group = null, mk = '', md = '', pruning = false, tview = 'category', scanDay = '', shots = [], found = null, stopModel = null, strip = null;
 
 const MSG = {
   signin: "You've been signed out. Sign in again to make changes.", no_collection: 'This collection is private, or has been removed.', full: 'Your collection is full.',
@@ -124,13 +125,14 @@ function carsView() {
     return;
   }
   const nc = n((c) => c.check_note), tabs = [['all', 'All'], ...years.slice(0, 2).map((y) => [String(y), y]), ['more', 'Doubles'], ...(nc ? [['check', `To check (${nc})`]] : []), ...(n((c) => c.hunt) ? [['hunt', 'Treasure Hunts']] : []), ...(ng ? [['gone', `Removed (${ng})`]] : []), ...years.slice(2).map((y) => [String(y), y])];
-  main.innerHTML = `${owner ? '' : `<a class="gift" href="${BASE}/gift">Buying ${esc(who.name)} a car? <b>Check if ${BASE ? 'they have' : 'he has'} it</b></a>`}<div class="find"><form role="search"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input type="search" id="q" enterkeyhint="search" placeholder="Number, name or colour" aria-label="Search your cars" value="${esc(q)}"></label></form>
+  main.innerHTML = `${owner ? '' : '<i id="how"></i>'}<div class="find"><form role="search"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input type="search" id="q" enterkeyhint="search" placeholder="Number, name or colour" aria-label="Search your cars" value="${esc(q)}"></label></form>
   <div class="tabs">${tabs.map(([k, t]) => `<button data-f="${k}" aria-pressed="${k === filter}">${t}</button>`).join('')}</div></div>
   ${menus()}
   ${group ? `<div class="only"><span>Showing <strong>${esc(group.label)}</strong></span><button id="ungroup">Show all</button></div>` : q || mk || md || filter !== 'all' ? '' : `<div class="count"><button data-total class="grand"><b>${sum(have)}</b><span>${sum(have) === 1 ? 'car' : 'cars'} in total</span></button>${totals(have, 'category').map((g) => `<button data-fam="${esc(g.name)}"><b>${g.n}</b><span>${esc(g.name)}</span></button>`).join('')}</div>`}
   <div class="sorter"><span id="count" role="status"></span><select id="sort" aria-label="Sort by"><option value="bought">Latest bought</option><option value="first">First bought</option><option value="name">Name</option><option value="year">Latest release</option><option value="old">Oldest release</option><option value="new">Just added</option></select>${filter === 'gone' || !owner ? '' : `<button id="prune" class="${pruning ? 'on' : ''}">${pruning ? 'Done' : 'Remove cars'}</button>`}</div>
   <div class="list" id="grid"></div>
   <div class="empty credit">Pictures and release details: <a href="https://hotwheels.fandom.com" target="_blank" rel="noopener">Hot Wheels Wiki</a> contributors. A personal project, not connected with Mattel.${owner && !BASE ? '' : `<a class="btn donate" target="_blank" rel="noopener" href="https://donate.stripe.com/28E28jdyxc0lfZC0UcaAw0v">Buy ${BASE ? 'Malcolm' : 'me'} a Hot Wheels, $5</a>`}<button class="btn quiet" id="csv">Download as CSV</button>${me ? '' : '<a class="btn quiet" href="/signin">Sign in</a>'}<a class="btn quiet" href="/privacy">Privacy</a></div>`;
+  if ($('#how')) $('#how').replaceWith(strip ??= howStrip({ name: who.name, they: !!BASE, href: `${BASE}/gift` }));
   $('#sort').value = sort; list();
   $('#q').oninput = (e) => { q = e.target.value; list(); };
   $('#sort').onchange = (e) => { sort = e.target.value; list(); };
