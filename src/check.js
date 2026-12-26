@@ -7,9 +7,11 @@ const READ = {
   type: 'object', additionalProperties: false, required: ['cars'],
   properties: { cars: { type: 'array', items: {
     type: 'object', additionalProperties: false,
-    required: ['position', 'name', 'collector_number', 'series', 'toy_number', 'colour', 'legible'],
+    required: ['position', 'x', 'y', 'name', 'collector_number', 'series', 'toy_number', 'colour', 'legible'],
     properties: {
       position: { ...str, description: 'Where it is in the photo, e.g. "left, held in hand"' },
+      x: { type: 'integer', description: 'Centre of the toy car itself, as a percentage of the photo width from the left edge, 0 to 100' },
+      y: { type: 'integer', description: 'Centre of the toy car itself, as a percentage of the photo height from the top edge, 0 to 100' },
       name: { ...str, description: 'Model name exactly as printed. If hidden, your best identification of the vehicle' },
       collector_number: { ...str, description: 'Such as "56/250". Empty if not readable' },
       series: { ...str, description: 'Series name printed on the card. Empty if not readable' },
@@ -78,6 +80,9 @@ export function verdict(car, { list, exact }, look) {
   return { verdict: 'no', match: null };
 }
 
+// Where to put the Yes or No stamp on the photo, or null if the place given isn't inside it
+export const spot = ({ x, y }) => ([x, y].every((n) => Number.isFinite(n) && n >= 0 && n <= 100) ? { x, y } : null);
+
 const OWN = /^TC\d{3}$/;
 async function picture(env, c) {
   const r = OWN.test(c.id) ? await env.ASSETS.fetch(new Request(`https://assets.local/cars/${c.id}.webp`))
@@ -111,6 +116,6 @@ export async function check(env, cat, owned, wants, photo) {
   return jobs.map(({ i, car, c, w }) => {
     const v = decide(car, c, w, wants, looks.get(i));
     const others = ['no', 'want'].includes(v.verdict) && !v.match ? c.list.filter((o) => nameScore(o.name, car.name) === 1).map(show) : [];
-    return { verdict: v.verdict, name: car.name, colour: car.colour, match: show(v.match), others, want: hope(v.want) || null, other: hope(v.other) || null };
+    return { verdict: v.verdict, at: spot(car), name: car.name, colour: car.colour, match: show(v.match), others, want: hope(v.want) || null, other: hope(v.other) || null };
   });
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { candidates, verdict, hopes, decide } from '../src/check.js';
+import { candidates, verdict, hopes, decide, spot } from '../src/check.js';
 const cat = JSON.parse(fs.readFileSync('data/catalogue.json')), mine = JSON.parse(fs.readFileSync('data/collection.json'));
 const card = (m, o = {}) => ({ name: m.name, collector_number: '', series: '', toy_number: '', colour: m.colour, legible: true, ...o });
 
@@ -26,6 +26,11 @@ test('doubt is never reported as no', () => {
   assert.equal(verdict(car, c, undefined).verdict, 'unsure');
   assert.equal(verdict(car, c, { option: 0, sure: false }).verdict, 'unsure');
   assert.equal(verdict({ ...car, legible: false }, { list: [], exact: null }).verdict, 'unsure');
+});
+
+test('a stamp only goes where a car was seen', () => {
+  assert.deepEqual(spot({ x: 25, y: 100 }), { x: 25, y: 100 });
+  for (const p of [{}, { x: -1, y: 5 }, { x: 5, y: 640 }, { x: '5', y: 5 }]) assert.equal(spot(p), null);
 });
 
 // ---- want list ----

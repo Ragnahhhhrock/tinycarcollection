@@ -462,6 +462,22 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{font-weight:600
 .wish h3{font-size:22px;overflow-wrap:anywhere}.wish p{margin:2px 0 0;font-size:14.5px;color:var(--soft)}.wish .say{color:var(--ink);font-size:15.5px;margin-top:8px}
 .wish .two{grid-column:1/-1}.wish .btn{min-height:46px;padding:8px}
 .verdict.want .big{background:#1c6b43;color:#fff}.verdict.want .big b{color:var(--have)}
+/* the photo just taken, stamped with the answer */
+.shot{background:var(--ink);text-align:center;margin:0 calc(50% - 50vw)}
+.shot>div{display:inline-block;position:relative;vertical-align:top;overflow:hidden;max-width:100%}
+.shot img{display:block;max-width:100%;max-height:58dvh}
+.stamp{--in:38px;position:absolute;transform:translate(-50%,-50%) rotate(-9deg);padding:3px 9px 5px;border-radius:7px;background:#1c6b43;color:#fff;box-shadow:0 0 0 2px #fff,0 3px 12px #0008;text-align:center;white-space:nowrap;animation:stamp .28s ease-in both}
+.stamp b{display:block;font:800 27px/1 var(--wide);text-transform:uppercase}
+.stamp i{display:block;font-style:normal;font-weight:600;font-size:17px;line-height:1.2;margin-top:4px}
+.stamp.yes{background:var(--have);color:var(--ink);box-shadow:0 0 0 2px var(--ink),0 3px 12px #0008}
+.stamp.want b{color:var(--have)}.stamp.unsure{background:#fff;color:var(--ink);box-shadow:0 0 0 2px var(--ink),0 3px 12px #0008}
+.stamp.want,.stamp.unsure{--in:48px}.stamp.want b,.stamp.unsure b{font-size:21px}
+.one .stamp{--in:0px;padding:10px 22px 13px;border-radius:12px;outline:3px solid currentColor;outline-offset:-9px}
+.one .stamp b{font-size:92px;line-height:.9}.one .stamp.want b,.one .stamp.unsure b{font-size:58px}
+/* one car: the stamp already says it, so the word below is only read aloud */
+.one+.verdict .big{padding:14px 16px}.one+.verdict .big b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.one+.verdict .big p{margin:0}
+@keyframes stamp{from{opacity:0;transform:translate(-50%,-50%) rotate(-9deg) scale(1.9)}}
+@media(prefers-reduced-motion:reduce){.stamp{animation:none}}
 .his .said{margin:10px 0 0;background:var(--haze);border-radius:var(--r);padding:10px 12px;font-weight:600}
 /* how it works: the animation is drawn at 360 by 640 and scaled to its box */
 .howto{display:block;position:relative;overflow:hidden;aspect-ratio:9/16;background:#dfe6ef;text-align:left;color:var(--ink);user-select:none}

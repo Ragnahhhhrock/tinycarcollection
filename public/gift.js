@@ -32,13 +32,24 @@ async function run(file) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error);
     if (!j.cars.length) throw new Error('none');
-    show(j.cars);
+    show(j.cars, photo);
   } catch (e) { start(MSG[e.message] || "The check didn't finish. Try again."); }
 }
 // His own photo of a car, or the wiki picture for cars added later
 const pic = (c) => { const u = /^TC\d{3}$/.test(c.id) ? `/cars/${c.id}.webp` : c.image ? `${c.image}/revision/latest/scale-to-width-down/400` : ''; return u ? `<img alt="${NAME}'s ${esc(c.name)}" referrerpolicy="no-referrer" src="${esc(u)}">` : ''; };
 // The wanted car, with the collector's own note to whoever is buying
 const wish = (w, title) => `<div class="his"><p>${title}</p><div><figure>${pic(w)}<figcaption>${esc([w.name, w.year || ''].filter(Boolean).join(', '))}${w.anyone ? '. Any version is fine.' : ''}</figcaption></figure></div>${w.note ? `<p class="said">${NAME} says: “${esc(w.note)}”</p>` : ''}</div>`;
+// The photo they just took, stamped with the answer. One car gets one big stamp; several get a stamp on each.
+const STAMP = { yes: ['Yes', `${he} ${has} it`], no: ['No', `${he} ${hasnt} it`], want: ['Wanted', 'Buy it'], unsure: ['Not sure', 'Look below'] };
+function stamped(cars, photo) {
+  const one = cars.length === 1;
+  const stamp = (c) => {
+    const at = one ? { x: 50, y: 42 } : c.at; if (!at) return '';
+    const [word, line] = STAMP[c.verdict];
+    return `<span class="stamp ${c.verdict}" style="left:clamp(var(--in),${+at.x}%,100% - var(--in));top:clamp(26px,${+at.y}%,100% - 26px)"><b>${word}</b>${one ? `<i>${line}</i>` : ''}</span>`;
+  };
+  return `<div class="shot${one ? ' one' : ''}"><div><img alt="Your photo" src="${photo}"><div aria-hidden="true">${cars.map(stamp).join('')}</div></div></div>`;
+}
 function card(c) {
   const [big, line] = {
     want: ['Wanted', c.match ? `${he} ${has} one, but ${want} another. Buy it.` : `It's on ${his} want list. Buy it.`],
@@ -49,8 +60,8 @@ function card(c) {
   const got = ['no', 'want'].includes(c.verdict) && !c.match ? c.others.slice(0, 3) : c.match ? [c.match] : [];
   return `<section class="verdict ${c.verdict}"><div class="big"><b>${big}</b><p>${line}</p></div><h3>${esc(c.name || 'Unknown car')}</h3><p>${esc(c.colour)}</p>${got.length ? `<div class="his"><p>${got.length > 1 ? `The ones ${he.toLowerCase()} ${has}` : `The one ${he.toLowerCase()} ${has}`}</p><div>${got.map((o) => `<figure>${pic(o)}<figcaption>${esc([o.colour, o.year || ''].filter(Boolean).join(', '))}</figcaption></figure>`).join('')}</div></div>` : ''}${c.want || c.other ? wish(c.want || c.other, `On ${theirList} want list`) : ''}</section>`;
 }
-function show(cars) {
-  main.innerHTML = `${cars.map(card).join('')}<div class="panel"><div class="stack">${button('Check another')}${BROWSE}</div></div>`;
+function show(cars, photo) {
+  main.innerHTML = `${stamped(cars, photo)}${cars.map(card).join('')}<div class="panel"><div class="stack">${button('Check another')}${BROWSE}</div></div>`;
   wire(); scrollTo(0, 0);
 }
 document.addEventListener('error', (e) => { if (e.target.closest?.('.his')) e.target.remove(); }, true);

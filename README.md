@@ -55,7 +55,7 @@ The "Number Plate" design: each car leads with its card number on a blue plate. 
 
 ## Gift check and 3D links
 
-- `/gift` is for friends and family, with no passcode. They photograph a car and get Yes, No or Not sure. A new colour of a car I have counts as No. Logic is in `src/check.js`. Photos are not stored. Limits: 10 checks a minute per person, and `CHECKS_PER_DAY` in total (`wrangler.toml`).
+- `/gift` is for friends and family, with no passcode. They photograph a car and get Yes, No or Not sure. A new colour of a car I have counts as No. The result shows their photo with the answer stamped on it, or a stamp on each car if there are several. Logic is in `src/check.js`. Photos are not stored. Limits: 10 checks a minute per person, and `CHECKS_PER_DAY` in total (`wrangler.toml`).
 - `/<make>`, `/<make>/<model>` and `/<make>/<model>/<name-and-colour>` are shareable pages, such as `/porsche/911/porsche-911-gt3-rs-turquoise`. `public/paths.js` works the addresses out, `src/preview.js` fills in the link preview, and `public/share.js` makes the share buttons.
 - `/3d/<car>` is a shareable page for one 3D model, such as `/3d/83-chevy-silverado`. Addresses are listed in `public/slug.js`, and link preview pictures are in `public/models/`.
 - Cars scanned in later don't have a 3D model until one is added in `viewer/`.
