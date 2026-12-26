@@ -21,7 +21,8 @@ export async function hash(password, salt = random(16)) {
 export const newCode = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b & 31]).join('').replace(/(.{4})(?!$)/g, '$1-');
 const tidyCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
 
-const RESERVED = /^(malcolm.*|mal-?gordon|admin.*|support|staff|moderator|official|owner|root|system|help|mattel|hot-?wheels|tiny-?car.*|null|undefined)$/;
+// "sam" is the example collector in the how-to video
+const RESERVED = /^(malcolm.*|mal-?gordon|admin.*|support|staff|moderator|official|owner|root|system|help|mattel|hot-?wheels|tiny-?car.*|null|undefined|sam)$/;
 export function username(u) {
   const v = String(u || '').trim().toLowerCase();
   if (!/^[a-z0-9](?:[a-z0-9-]{1,18})[a-z0-9]$/.test(v) || v.includes('--')) fail('username');
@@ -134,6 +135,7 @@ export async function account(req, env, db, path, me) {
     await db.batch([
       db.prepare('DELETE FROM scans WHERE item_id IN (SELECT id FROM items WHERE owner = ?)').bind(u.username),
       db.prepare('DELETE FROM items WHERE owner = ?').bind(u.username),
+      db.prepare('DELETE FROM wants WHERE owner = ?').bind(u.username),
       db.prepare('DELETE FROM sessions WHERE username = ?').bind(u.username),
       db.prepare('DELETE FROM users WHERE username = ?').bind(u.username),
     ]);

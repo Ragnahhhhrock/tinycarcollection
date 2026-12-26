@@ -15,7 +15,7 @@ const A = 'ann-' + id, C = 'bob-' + id, pw = 'long enough 1';
 let a = await call('/api/join', { method: 'POST', body: { username: A.toUpperCase(), password: pw } }); assert.equal(a.s, 200, a.t); assert.match(a.raw, /HttpOnly; Secure; SameSite=Lax/);
 const b = await call('/api/join', { method: 'POST', body: { username: C, password: pw } }); assert.equal(b.s, 200);
 assert.equal((await call('/api/join', { method: 'POST', body: { username: A, password: pw } })).j.error, 'taken');
-assert.equal((await call('/api/join', { method: 'POST', body: { username: 'malcolm', password: pw } })).j.error, 'taken');
+for (const username of ['malcolm', 'sam']) assert.equal((await call('/api/join', { method: 'POST', body: { username, password: pw } })).j.error, 'taken');
 assert.equal((await call('/api/join', { method: 'POST', body: { username: 'zed-' + id, password: 'short' } })).j.error, 'password_short'); ok('join');
 const add = await call('/api/items', { as: a.c, method: 'POST', body: { items: [car] } }); assert.equal(add.s, 200, add.t); const it = add.j.saved[0].id; assert.notEqual(it, 'TC001');
 assert.equal((await call('/api/items')).j.items.length, 208); assert.equal((await call('/api/items')).j.items.find((x) => x.id === 'TC001').qty, first.j.items.find((x) => x.id === 'TC001').qty); ok("adding a car Malcolm also has doesn't touch his");
@@ -33,7 +33,17 @@ assert.ok(!(await call('/api/collectors')).t.includes(A)); await call('/api/me',
 const page = await call('/u/' + A); assert.equal(page.s, 200); assert.ok(page.t.includes('Ann &#60;b&#62;') && !page.t.includes('Ann <b>'));
 const gift = await call(`/u/${A}/gift`); assert.ok(gift.t.includes(`data-user="${A}"`) && !gift.t.includes('Ann <b>') && !/Malcolm have/.test(gift.t));
 assert.equal((await call('/u/malcolm/porsche')).to, '/porsche'); assert.equal((await call('/me', { as: a.c })).to, '/u/' + A); assert.equal((await call('/me')).to, '/'); ok('pages, names escaped');
-await call('/api/me', { as: a.c, method: 'PATCH', body: { visibility: 'private' } });
+// Want list
+const wish = { toy: 'ZZZ99', year: 2026, name: 'Wanted <i>Car', num: 5, total: 250, note: ' any   shop ', anyone: false, owner: 'malcolm', id: 'W1', image: 'https://evil.example/x.jpg' };
+for (const [as, s] of [[undefined, 401], [a.c, 200]]) assert.equal((await call('/api/wants', { as, method: 'POST', body: wish })).s, s);
+assert.ok((await call('/api/wants', { as: a.c, method: 'POST', body: wish })).j.again);
+await call('/api/wants', { as: a.c, method: 'POST', body: { name: 'By hand', anyone: true } });
+let ws = (await call('/api/items?of=' + A)).j.wants; assert.equal(ws.length, 2); const w1 = ws.find((w) => w.toy === 'ZZZ99'); assert.equal(w1.note, 'any shop'); assert.equal(w1.image, ''); assert.notEqual(w1.id, 'W1'); assert.ok(!('owner' in w1)); assert.equal((await call('/api/items')).j.wants.length, 0);
+for (const method of ['PATCH', 'DELETE']) { assert.equal((await call('/api/wants/' + w1.id, { method, body: {} })).s, 401); assert.equal((await call('/api/wants/' + w1.id, { as: b.c, method, body: {} })).s, 404); }
+assert.equal((await call('/api/wants/' + w1.id, { as: a.c, method: 'PATCH', body: { note: 'x'.repeat(300), anyone: true } })).j.wants.find((w) => w.id === w1.id).note.length, 140);
+const wp = await call(`/u/${A}/wants`); assert.equal(wp.s, 200); assert.ok(wp.t.includes('&#62;&#34;\'s want list') || /want list<\/title>/.test(wp.t)); assert.equal((await call('/wants')).s, 200);
+const bought = await call('/api/items', { as: a.c, method: 'POST', body: { items: [{ ...wish, qty: 1 }] } }); assert.equal(bought.j.got, 1); ws = (await call('/api/items?of=' + A)).j.wants; assert.deepEqual(ws.map((w) => w.name), ['By hand']); ok('want list: shared, only the owner can change it, and a car that arrives comes off it');
+await call('/api/me', { as: a.c, method: 'PATCH', body: { visibility: 'private' } }); assert.equal((await call(`/u/${A}/wants`)).s, 404);
 assert.equal((await call('/api/items?of=' + A)).s, 404); assert.equal((await call('/api/items?of=' + A, { as: b.c })).s, 404); assert.equal((await call('/u/' + A)).s, 404); assert.equal((await call('/u/' + A, { as: a.c })).s, 200);
 assert.equal((await call(`/u/${A}/gift`)).s, 404); assert.ok(!(await call('/api/collectors')).t.includes(A)); ok('private means private');
 await call('/api/me', { as: a.c, method: 'PATCH', body: { visibility: 'public' } });

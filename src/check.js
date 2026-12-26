@@ -43,6 +43,31 @@ export function candidates(cat, owned, car) {
   return { list, exact: exact || null };
 }
 
+const same = (a, b) => !!a?.toy && a.toy === b?.toy && a.year === b?.year;
+// Wanted cars this could be. Ones already in the owned list are left out, so no picture is compared twice.
+export function hopes(cat, wants, car, ownedList = []) {
+  const { list, exact } = candidates(cat, wants, car);
+  const named = car.legible ? wants.find((w) => w.anyone && nameScore(w.name, car.name) === 1) : null;
+  return { list: exact || named ? [] : list.filter((w) => !ownedList.some((o) => same(o, w))).slice(0, 4), sure: exact || named || null };
+}
+// Puts the two lists together. "want" beats "no", and beats "yes" only when that exact release is still on the want list.
+export function decide(car, c, w, wants, look) {
+  const n = c.list.length, picked = look && look.option > n ? w.list[look.option - n - 1] : null;
+  const v = verdict(car, c, picked ? { option: 0, sure: look.sure } : look);
+  if (v.verdict === 'yes') { const more = wants.find((x) => !x.anyone && same(x, v.match)); return more ? { ...v, verdict: 'want', want: more } : v; }
+  const hit = w.sure || (picked && look.sure ? picked : null);
+  // They may own this very one, so ask the buyer to look before promising it's wanted
+  if (hit && v.verdict === 'unsure' && v.match && hit.anyone) return { ...v, want: hit };
+  if (hit) return { verdict: 'want', match: null, want: hit };
+  if (picked) return { verdict: 'unsure', match: null, want: picked };
+  // The pictures couldn't be compared, and it could be the wanted one
+  const near = !look && v.verdict === 'no' && w.list.find((x) => nameScore(x.name, car.name) === 1);
+  if (near) return { verdict: 'unsure', match: null, want: near };
+  // A plain no can still say "but they want this car in another version"
+  const other = v.verdict === 'no' ? wants.find((x) => nameScore(x.name, car.name) === 1) : null;
+  return other ? { ...v, other } : v;
+}
+
 // look: the picture comparison for this car, or undefined if it could not be done
 export function verdict(car, { list, exact }, look) {
   if (exact) return { verdict: 'yes', match: exact };
@@ -65,26 +90,27 @@ async function picture(env, c) {
 async function compare(env, photo, jobs) {
   const content = [{ type: 'text', text: 'Shop photo' }, image(photo)];
   for (const j of jobs) {
-    const pics = await Promise.all(j.c.list.map((o) => picture(env, o).catch(() => null)));
-    content.push({ type: 'text', text: `Car ${j.i + 1}: ${j.car.name}, ${j.car.colour}, ${j.car.position}. Already owned:` });
-    j.c.list.forEach((o, k) => content.push({ type: 'text', text: `Option ${k + 1}: ${o.name}, ${o.colour || o.wiki_colour}, ${o.year}` }, ...(pics[k] ? [pics[k]] : [])));
+    const all = [...j.c.list, ...j.w.list], pics = await Promise.all(all.map((o) => picture(env, o).catch(() => null)));
+    content.push({ type: 'text', text: `Car ${j.i + 1}: ${j.car.name}, ${j.car.colour}, ${j.car.position}. Options:` });
+    all.forEach((o, k) => content.push({ type: 'text', text: `Option ${k + 1}: ${[o.name, o.colour || o.wiki_colour, o.year || ''].filter(Boolean).join(', ')}` }, ...(pics[k] ? [pics[k]] : [])));
   }
-  content.push({ type: 'text', text: 'For each car in the shop photo, is it the same model in the same paint colour and main graphics as one of the owned options? If so give that option. A different colour, different livery or different model is not the same: use option 0. Allow for lighting and glare. Set sure to false if it is too close to call.' });
+  content.push({ type: 'text', text: 'For each car in the shop photo, is it the same model in the same paint colour and main graphics as one of its options? If so give that option. A different colour, different livery or different model is not the same: use option 0. Allow for lighting and glare. Set sure to false if it is too close to call.' });
   const { picks } = await ask(env, content, LOOK, 'low');
   return new Map(picks.map((p) => [p.car - 1, p]));
 }
 
-export async function check(env, cat, owned, photo) {
+export async function check(env, cat, owned, wants, photo) {
   const cars = (await ask(env, [image(photo), { type: 'text', text: PROMPT }], READ, 'low')).cars.slice(0, 12);
-  const jobs = cars.map((car, i) => ({ i, car, c: candidates(cat, owned, car) }));
-  const need = jobs.filter((j) => !j.c.exact && j.c.list.length);
+  const jobs = cars.map((car, i) => { const c = candidates(cat, owned, car); return { i, car, c, w: hopes(cat, wants, car, c.list) }; });
+  const need = jobs.filter((j) => !j.c.exact && j.c.list.length + j.w.list.length);
   let looks = new Map();
   // If the comparison fails, those cars come back as "not sure", never as a wrong "no"
   if (need.length) try { looks = await compare(env, photo, need); } catch (e) { console.log('comparison failed', e.message); }
-  const show = (o) => ({ id: o.id, name: o.name, year: o.year, colour: o.colour || o.wiki_colour, image: o.image });
-  return jobs.map(({ i, car, c }) => {
-    const v = verdict(car, c, looks.get(i));
-    const others = v.verdict === 'no' ? c.list.filter((o) => nameScore(o.name, car.name) === 1).map(show) : [];
-    return { verdict: v.verdict, name: car.name, colour: car.colour, match: v.match && show(v.match), others };
+  const show = (o) => o && { id: o.id, name: o.name, year: o.year, colour: o.colour || o.wiki_colour || '', image: o.image };
+  const hope = (o) => o && { ...show(o), note: o.note, anyone: !!o.anyone };
+  return jobs.map(({ i, car, c, w }) => {
+    const v = decide(car, c, w, wants, looks.get(i));
+    const others = ['no', 'want'].includes(v.verdict) && !v.match ? c.list.filter((o) => nameScore(o.name, car.name) === 1).map(show) : [];
+    return { verdict: v.verdict, name: car.name, colour: car.colour, match: show(v.match), others, want: hope(v.want) || null, other: hope(v.other) || null };
   });
 }

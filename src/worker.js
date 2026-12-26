@@ -17,7 +17,11 @@ const NUMS = new Set(['year', 'num', 'total', 'qty', 'bought_by', 'gone']);
 const kind = (c) => (NUMS.has(c) ? 'INTEGER NOT NULL DEFAULT 0' : `TEXT NOT NULL DEFAULT '${c === 'owner' ? ADMIN : ''}'`);
 const clean = (c, v) => (NUMS.has(c) ? Math.min(99999, Math.max(0, Math.trunc(+v) || 0)) : c === 'hunt' ? (['th', 'sth'].includes(v) ? v : '') : String(v ?? '').slice(0, 600));
 // Limits for everyone but Malcolm
-const MAX_CARS = 5000, MAX_PHOTOS = 300;
+const MAX_CARS = 5000, MAX_PHOTOS = 300, MAX_WANTS = 500;
+// The want list: releases a collector is hoping for. `anyone` = 1 means any colour or year of that car will do.
+const WANT = ['id', 'owner', 'toy', 'name', 'year', 'num', 'total', 'series', 'series_no', 'type', 'variant', 'hunt', 'exclusive', 'image', 'page', 'colour', 'note', 'anyone', 'added_at'];
+const wantOf = (b) => ({ note: String(b.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 140), anyone: b.anyone ? 1 : 0 });
+const wantsOf = async (db, u) => (await db.prepare(`SELECT ${WANT.filter((c) => c !== 'owner').join(', ')} FROM wants WHERE owner = ? ORDER BY added_at DESC, id`).bind(u).all()).results;
 
 let ready;
 async function setup(db) {
@@ -25,6 +29,8 @@ async function setup(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS items (${COLS.map((c) => `${c} ${c === 'id' ? 'TEXT PRIMARY KEY' : kind(c)}`).join(', ')})`),
     db.prepare('CREATE TABLE IF NOT EXISTS scans (item_id TEXT PRIMARY KEY, jpeg TEXT NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)'),
+    db.prepare(`CREATE TABLE IF NOT EXISTS wants (${WANT.map((c) => `${c} ${c === 'id' ? 'TEXT PRIMARY KEY' : ['year', 'num', 'total', 'anyone'].includes(c) ? 'INTEGER NOT NULL DEFAULT 0' : "TEXT NOT NULL DEFAULT ''"}`).join(', ')})`),
+    db.prepare('CREATE INDEX IF NOT EXISTS wants_owner ON wants (owner)'),
   ]);
   // Older databases: add the newer columns, then fill purchase dates once from the photo dates
   const has = new Set((await db.prepare('PRAGMA table_info(items)').all()).results.map((r) => r.name));
@@ -78,7 +84,7 @@ async function giftCheck(req, env, db, me) {
   const u = who.username;
   if (u === ADMIN ? !(await spend(db, 'checks', +(env.CHECKS_PER_DAY ?? 100))) : !(await spend(db, 'check:' + u, +(env.MEMBER_CHECKS_PER_DAY ?? 10))) || !(await spend(db, 'member-checks', +(env.ALL_MEMBER_CHECKS_PER_DAY ?? 50)))) return json({ error: 'limit' }, 429);
   const { results } = await db.prepare('SELECT id, toy, name, year, colour, wiki_colour, image FROM items WHERE qty > 0 AND owner = ?').bind(u).all();
-  return json({ cars: await check(env, catalogue, results, photo) });
+  return json({ cars: await check(env, catalogue, results, await wantsOf(db, u), photo) });
 }
 
 async function api(req, env, url) {
@@ -98,7 +104,7 @@ async function api(req, env, url) {
     if (!who) return json({ error: 'no_collection' }, 404);
     const owner = who.username === me?.username;
     const { results } = await (owner ? db.prepare('SELECT items.*, scans.item_id IS NOT NULL AS has_scan FROM items LEFT JOIN scans ON scans.item_id = items.id WHERE owner = ?') : db.prepare('SELECT * FROM items WHERE owner = ?')).bind(who.username).all();
-    return json({ items: results.map(twin).map((r) => (owner ? r : { ...r, note: '' })), owner, me: show(me), who: { username: who.username, name: who.name, base: home(who.username), ...(owner ? { visibility: who.visibility, hidden: !!who.hidden } : {}) }, scans: +(env.MEMBER_SCANS_PER_DAY ?? 5) });
+    return json({ items: results.map(twin).map((r) => (owner ? r : { ...r, note: '' })), wants: await wantsOf(db, who.username), owner, me: show(me), who: { username: who.username, name: who.name, base: home(who.username), ...(owner ? { visibility: who.visibility, hidden: !!who.hidden } : {}) }, scans: +(env.MEMBER_SCANS_PER_DAY ?? 5) });
   }
   if (path === '/check' && req.method === 'POST') return giftCheck(req, env, db, me);
   // Everything below needs an account, and only ever touches that account's own cars
@@ -130,10 +136,12 @@ async function api(req, env, url) {
     const now = await db.prepare('SELECT COUNT(*) AS cars, (SELECT COUNT(*) FROM scans JOIN items i ON i.id = scans.item_id WHERE i.owner = ?1) AS photos FROM items WHERE owner = ?1').bind(mine).first();
     if (!admin && now.cars + items.length > MAX_CARS) return json({ error: 'full' }, 400);
     let room = admin ? Infinity : MAX_PHOTOS - now.photos;
-    const saved = [];
+    const saved = []; let got = 0;
     for (const raw of items) {
       const it = { ...raw, image: safeImage(raw.image), qty: Math.min(99, Math.max(1, +raw.qty || 1)), bought: safeDate(raw.bought), bought_by: 0, gone: 0, gone_at: '', owner: mine };
       if (!String(it.name || '').trim()) continue;
+      // It's theirs now, so nobody needs to buy it
+      if (it.toy && it.year) got += (await db.prepare('DELETE FROM wants WHERE owner = ? AND toy = ? AND year = ?').bind(mine, String(it.toy), +it.year || 0).run()).meta.changes;
       const have = it.toy && it.year ? await db.prepare('SELECT id, qty FROM items WHERE toy = ? AND year = ? AND owner = ?').bind(String(it.toy), +it.year || 0, mine).first() : null;
       if (have) { await db.prepare('UPDATE items SET qty = qty + ? WHERE id = ?').bind(it.qty, have.id).run(); if (!have.qty) await db.prepare('UPDATE items SET bought = ?, bought_by = 0, added_at = ? WHERE id = ?').bind(it.bought, new Date().toISOString(), have.id).run(); // bought again after giving it away
         saved.push({ id: have.id, again: have.qty > 0 }); continue; }
@@ -142,7 +150,24 @@ async function api(req, env, url) {
       if (room > 0 && typeof raw.photo_jpeg === 'string' && raw.photo_jpeg.length < 4e5 && /^[A-Za-z0-9+/=]+$/.test(raw.photo_jpeg)) await db.prepare('INSERT OR REPLACE INTO scans VALUES (?,?)').bind(it.id, raw.photo_jpeg).run().then(() => { room--; });
       saved.push({ id: it.id });
     }
-    return json({ saved });
+    return json({ saved, got });
+  }
+  if (path === '/wants' && req.method === 'POST') {
+    const b = await req.json().catch(() => null), name = String(b?.name || '').trim();
+    if (!name) return json({ error: 'bad_items' }, 400);
+    const toy = String(b.toy || '').slice(0, 20), year = clean('year', b.year);
+    const same = toy ? await db.prepare('SELECT id FROM wants WHERE owner = ? AND toy = ? AND year = ?').bind(mine, toy, year).first() : null;
+    if (same) return json({ wants: await wantsOf(db, mine), again: true });
+    if ((await db.prepare('SELECT COUNT(*) AS n FROM wants WHERE owner = ?').bind(mine).first()).n >= MAX_WANTS) return json({ error: 'wants_full' }, 400);
+    const w = { ...b, ...wantOf(b), name, toy, year, image: safeImage(b.image), id: 'W' + crypto.randomUUID().slice(0, 12), owner: mine, added_at: new Date().toISOString() };
+    await db.prepare(`INSERT INTO wants (${WANT.join(',')}) VALUES (${WANT.map(() => '?').join(',')})`).bind(...WANT.map((c) => (c === 'anyone' ? w.anyone : clean(c, w[c])))).run();
+    return json({ wants: await wantsOf(db, mine) });
+  }
+  const wid = /^\/wants\/([\w-]+)$/.exec(path)?.[1];
+  if (wid && ['PATCH', 'DELETE'].includes(req.method)) {
+    const w = wantOf(req.method === 'PATCH' ? await req.json() : {});
+    const r = await (req.method === 'PATCH' ? db.prepare('UPDATE wants SET note = ?, anyone = ? WHERE id = ? AND owner = ?').bind(w.note, w.anyone, wid, mine) : db.prepare('DELETE FROM wants WHERE id = ? AND owner = ?').bind(wid, mine)).run();
+    return r.meta.changes ? json({ wants: await wantsOf(db, mine) }) : json({ error: 'not_found' }, 404);
   }
   const id = /^\/items\/([\w-]+)$/.exec(path)?.[1];
   if (id && !(await db.prepare('SELECT 1 FROM items WHERE id = ? AND owner = ?').bind(id, mine).first())) return json({ error: 'not_found' }, 404);
@@ -180,7 +205,7 @@ async function page(req, env, url) {
   const [, name, rest] = /^\/u\/([a-z0-9-]+)(\/.*)?$/.exec(full) || [];
   const path = name ? rest || '/' : full, base = name ? home(name) : '';
   if (name === ADMIN) return goTo(path + url.search);
-  if (!name && path !== '/' && !MAKES.some((m) => path.split('/')[1] === makePath(m).slice(1))) return null;
+  if (!name && path !== '/' && path !== '/wants' && !MAKES.some((m) => path.split('/')[1] === makePath(m).slice(1))) return null;
   let cars = name ? [] : seed, whose = 'Malcolm';
   try {
     await open();
@@ -190,6 +215,10 @@ async function page(req, env, url) {
   if (path === '/gift') {
     const html = preview(await asset('/gift'), { title: `Does ${whose} have this car?`, desc: 'In a shop? Take a photo of the car and get a yes or no.', path: base + path });
     return new Response(html.replace('<main id="main"', () => `<main id="main" data-user="${name}" data-name="${whose.replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`)}"`), { headers: HTML });
+  }
+  if (path === '/wants') {
+    if (url.pathname !== base + path) return goTo(base + path + url.search);
+    return new Response(preview(await asset('/'), { title: `${whose}'s want list`, desc: `The cars ${whose} is hoping for. Buying a gift? Pick one of these.`, path: base + path }), { headers: HTML });
   }
   let hit = path === '/' ? { make: '', model: '' } : find(path, cars);
   if (!hit || hit.missing) {

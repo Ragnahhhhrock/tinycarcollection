@@ -11,18 +11,8 @@ OUT = {
  'gt3': ('061', [(1,97),(95,4),(395,9),(404,18),(403,97),(320,90),(309,78),(301,59),(285,51),(273,60),(271,105),(282,122),(500,125),(540,98),(580,100),(600,500),(611,894),(2,894)]),
 }
 W, H, PAD = 608, 928, 32   # card size at full quality, and room for the shadow
-def recolour(a):
-    """Mock-up: his orange McLaren turned green, only for the "not in this colour" example"""
-    m = np.zeros(a.shape[:2], np.uint8)
-    cv2.fillPoly(m, [np.array([(0,370),(60,350),(130,312),(380,325),(450,340),(520,360),(555,480),(480,640),(200,640),(0,520)])], 255)
-    cv2.fillPoly(m, [np.array([(70,715),(530,715),(530,860),(70,860)])], 255)
-    h, s, v = cv2.split(cv2.cvtColor(a, cv2.COLOR_RGB2HSV).astype(int))
-    k = np.clip((s - 70) / 60, 0, 1) * ((h < 27) | (h > 170)) * (m > 0)
-    g = cv2.cvtColor(np.dstack([np.full_like(h, 48) + np.where(h > 170, h - 180, h) // 2, np.clip(s * .95, 0, 255), np.clip(v * .88, 0, 255)]).astype(np.uint8), cv2.COLOR_HSV2RGB)
-    k = cv2.GaussianBlur(k.astype(np.float32), (0, 0), .8)[..., None]
-    return (a * (1 - k) + g * k).astype(np.uint8)
-def cut(name, tc, pts, width, fix=None):
-    a = np.array(Image.open(f'public/cars/TC{tc}.webp').convert('RGB')); a = fix(a) if fix else a
+def cut(name, tc, pts, width):
+    a = np.array(Image.open(f'public/cars/TC{tc}.webp').convert('RGB'))
     p = np.array(pts, np.float32); top = p[:, 1].min()
     edge = lambda q, r, y: (q[0] + (r[0] - q[0]) * (y - q[1]) / (r[1] - q[1]), y)
     tr = p[[i for i in range(len(p)) if p[i, 1] < 125][-1]]; br, bl = max(p, key=lambda q: q[0] + q[1]), p[-1]
@@ -36,5 +26,4 @@ def cut(name, tc, pts, width, fix=None):
     im = Image.fromarray(np.dstack([rgb, al]).clip(0, 255).astype(np.uint8), 'RGBA')
     im.resize((width, round(width * size[1] / size[0])), Image.LANCZOS).save(f'public/howto/{name}.webp', quality=82, method=6)
 if __name__ == '__main__':
-    for n, (tc, pts) in OUT.items(): cut(n, tc, pts, 672 if n == 'w1' else 420)
-    cut('green', *OUT['w1'], 672, recolour)
+    for n, (tc, pts) in OUT.items(): cut(n, tc, pts, 672 if n in ('w1', 'gt3rs') else 420)

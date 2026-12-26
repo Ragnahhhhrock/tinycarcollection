@@ -17,7 +17,7 @@ with sync_playwright() as p:
     if sys.argv[1] == 'stills':
         for t in sys.argv[2:]: shot(float(t), path=f'/tmp/s_{t}.jpg')
     else:
-        a, z = (float(x) for x in (sys.argv[2:4] or (0, 32)))
+        a, z = (float(x) for x in (sys.argv[2:4] or (0, 41)))
         ff = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', '30', '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-crf', '17', '-preset', 'veryfast', '-video_track_timescale', '15360', sys.argv[1]], stdin=subprocess.PIPE)
         for i in range(round(a * 30), round(z * 30)): ff.stdin.write(shot(i / 30))
         ff.stdin.close(); sys.exit(ff.wait())

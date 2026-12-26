@@ -60,6 +60,10 @@ The "Number Plate" design: each car leads with its card number on a blue plate. 
 - `/3d/<car>` is a shareable page for one 3D model, such as `/3d/83-chevy-silverado`. Addresses are listed in `public/slug.js`, and link preview pictures are in `public/models/`.
 - Cars scanned in later don't have a 3D model until one is added in `viewer/`.
 
-## How-to animation
+## Want list
 
-`public/howto.js` draws the "how the photo check works" animation. Visitors see it on the home page in the yellow strip (owners don't). `python3 tools/film_howto.py out.mp4` films the same animation as a 1080x1920 video.
+Each collector has a want list at `/wants` or `/u/<username>/wants`, stored in the `wants` table and shared under the same visibility setting as their cars. Each wanted car is either one exact release or "any version". The photo check (`src/check.js`) compares against both lists and answers Yes, Wanted, No or Not sure. A wanted release comes off the list when it is added to the collection.
+
+## How-it-works animation
+
+`public/howto.js` draws the animation for collectors and gift buyers. Visitors see it in the yellow strip above a collection (owners don't). The cards are photos from the collection, cut out by `tools/howto_cards.py`. `python3 tools/film_howto.py out.mp4 0 41` films the same animation as a 1080x1920 video.

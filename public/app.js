@@ -12,11 +12,11 @@ const CAR = '<svg viewBox="0 0 64 28" aria-hidden="true"><path d="M3 20v-6l9-3 9
 // Whose collection this is: /u/<username>, or Malcolm's everywhere else
 const USER = /^\/u\/([a-z0-9-]+)/.exec(location.pathname)?.[1] || 'malcolm', BASE = USER === 'malcolm' ? '' : `/u/${USER}`, SAVED = `tcc-cars${BASE}`;
 let who = { username: USER, name: USER === 'malcolm' ? 'Malcolm' : USER, base: BASE }, me = null, scans = 5;
-let cars = [], view = 'cars', offline = false, owner = false;
+let cars = [], wants = [], view = 'cars', offline = false, owner = false;
 let q = '', filter = 'all', sort = 'bought', group = null, mk = '', md = '', pruning = false, tview = 'category', scanDay = '', shots = [], found = null, stopModel = null, strip = null;
 
 const MSG = {
-  signin: "You've been signed out. Sign in again to make changes.", no_collection: 'This collection is private, or has been removed.', full: 'Your collection is full.',
+  signin: "You've been signed out. Sign in again to make changes.", no_collection: 'This collection is private, or has been removed.', full: 'Your collection is full.', wants_full: 'Your want list is full.',
   scan_limit: "That's all your scans for today. You can still look cars up by name.", scan_full: 'Scanning has reached its limit for today. You can still look cars up by name.',
   api_key: "Scanning isn't working right now. You can still look cars up by name.", credit: "Scanning isn't working right now. You can still look cars up by name.", busy: 'Claude is busy. Try again in a moment.', slow_down: 'Too many tries. Wait a minute, then try again.', bad_photo: "That photo couldn't be read. Try another.",
   offline: "You're offline. Try again when you have signal.", upstream: "The scan didn't finish. Try again.", server: "Something went wrong. Nothing was changed. Try again.",
@@ -33,7 +33,7 @@ const own = () => cars.filter((c) => c.qty > 0);
 const many = (n) => `${n} ${n === 1 ? 'car' : 'cars'}`;
 const sum = (l) => l.reduce((n, c) => n + c.qty, 0);
 const when = (c) => (c.bought ? `${c.bought_by ? 'Owned by' : 'Bought'} ${day(c.bought)}` : '');
-const keep = () => store.set(SAVED, JSON.stringify({ cars, owner, who, me }));
+const keep = () => store.set(SAVED, JSON.stringify({ cars, wants, owner, who, me }));
 const site = () => `${who.name}'s Tiny Car Collection`;
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const say = (e) => MSG[e.message] || MSG.server;
@@ -52,18 +52,18 @@ const plate = (c, big = '') => `<span class="plate ${big}"><small>${c.year || 'Y
 const HUNT = { th: 'Treasure Hunt', sth: 'Super Treasure Hunt' };
 
 async function load() {
-  try { const r = await api('/items?of=' + USER); cars = r.items; ({ owner, who, me, scans } = r); offline = false; keep(); }
+  try { const r = await api('/items?of=' + USER); cars = r.items; wants = r.wants || []; ({ owner, who, me, scans } = r); offline = false; keep(); }
   catch (e) {
     let saved = null; try { saved = JSON.parse(store.get(SAVED)); } catch { /* unreadable copy */ }
-    if (e.message === 'offline' && saved?.cars) { ({ cars, owner, who, me } = saved); offline = true; } else throw e;
+    if (e.message === 'offline' && saved?.cars) { ({ cars, wants = [], owner, who, me } = saved); offline = true; } else throw e;
   }
   $('#whose').hidden = false;
   $('#whose').innerHTML = `<b>${owner ? 'Your collection' : `${esc(who.name)}'s collection`}${owner && who.visibility === 'private' ? ' (private)' : ''}</b><span><a href="/collectors">Collectors</a>${owner ? '<a href="/account">Account</a>' : me ? `<a href="${me.base || '/'}">My cars</a>` : '<a href="/join">Start yours</a>'}</span>`;
 }
-function tally() { $('#sharetop').hidden = !cars.length || (owner && (who.visibility === 'private' || who.hidden)); $('#tally').textContent = cars.length ? `${many(sum(own()))}${offline ? ' (offline copy)' : ''}` : ''; }
+function tally() { $('#sharetop').hidden = !(cars.length + wants.length) || (owner && (who.visibility === 'private' || who.hidden)); $('#tally').textContent = cars.length ? `${many(sum(own()))}${offline ? ' (offline copy)' : ''}` : ''; }
 
 async function change(c, b) { try { Object.assign(c, (await api('/items/' + c.id, 'PATCH', b)).item); keep(); tally(); return true; } catch (e) { toast(say(e)); return false; } }
-function refresh() { if (view === 'cars') { const y = scrollY; carsView(); scrollTo(0, y); } if (view === 'totals') totalsView(); }
+function refresh() { if (view === 'cars') { const y = scrollY; carsView(); scrollTo(0, y); } if (view === 'totals') totalsView(); if (view === 'wants') wantsView(); }
 async function removeOne(c) {
   const was = { qty: c.qty, gone: c.gone, gone_at: c.gone_at };
   if (c.qty < 1 || !(await change(c, { qty: c.qty - 1, gone: c.gone + 1, gone_at: today() }))) return;
@@ -132,7 +132,7 @@ function carsView() {
   <div class="sorter"><span id="count" role="status"></span><select id="sort" aria-label="Sort by"><option value="bought">Latest bought</option><option value="first">First bought</option><option value="name">Name</option><option value="year">Latest release</option><option value="old">Oldest release</option><option value="new">Just added</option></select>${filter === 'gone' || !owner ? '' : `<button id="prune" class="${pruning ? 'on' : ''}">${pruning ? 'Done' : 'Remove cars'}</button>`}</div>
   <div class="list" id="grid"></div>
   <div class="empty credit">Pictures and release details: <a href="https://hotwheels.fandom.com" target="_blank" rel="noopener">Hot Wheels Wiki</a> contributors. A personal project, not connected with Mattel.${owner && !BASE ? '' : `<a class="btn donate" target="_blank" rel="noopener" href="https://donate.stripe.com/28E28jdyxc0lfZC0UcaAw0v">Buy ${BASE ? 'Malcolm' : 'me'} a Hot Wheels, $5</a>`}<button class="btn quiet" id="csv">Download as CSV</button>${me ? '' : '<a class="btn quiet" href="/signin">Sign in</a>'}<a class="btn quiet" href="/privacy">Privacy</a></div>`;
-  if ($('#how')) $('#how').replaceWith(strip ??= howStrip({ name: who.name, they: !!BASE, href: `${BASE}/gift` }));
+  if ($('#how')) $('#how').replaceWith(strip ??= howStrip({ name: who.name, base: BASE, wants: wants.length }));
   $('#sort').value = sort; list();
   $('#q').oninput = (e) => { q = e.target.value; list(); };
   $('#sort').onchange = (e) => { sort = e.target.value; list(); };
@@ -180,23 +180,25 @@ let openId = '', skip = false;
 const carOf = (id) => cars.find((c) => c.id === id);
 const makeOf = () => mk || (md ? make(cars.find((c) => model(c) === md) || {}) : '');
 const listed = () => own().filter((c) => (!mk || make(c) === mk) && (!md || model(c) === md));
-function here() { const c = sheet.open && carOf(openId); return under(BASE, c ? carPath(c, cars) : view === 'cars' ? listPath(makeOf(), md) : '/'); }
+function here() { const c = sheet.open && carOf(openId); if (!c && view === 'wants') return BASE + '/wants'; return under(BASE, c ? carPath(c, cars) : view === 'cars' ? listPath(makeOf(), md) : '/'); }
 function sync(push = false) {
   const p = here(), c = sheet.open && carOf(openId);
-  document.title = c ? `${carTitle(c)} | Tiny Car Collection` : view === 'cars' && (mk || md) ? `${[mk, md].filter(Boolean).join(' ')} | Tiny Car Collection` : site();
+  document.title = c ? `${carTitle(c)} | Tiny Car Collection` : view === 'cars' && (mk || md) ? `${[mk, md].filter(Boolean).join(' ')} | Tiny Car Collection` : view === 'wants' ? `${who.name}'s want list` : site();
   if (push) history.pushState({ car: true }, '', p); else if (p !== location.pathname) history.replaceState(history.state?.car && c ? { car: true } : null, '', p);
 }
 function route() {
   const hit = find(location.pathname.slice(BASE.length), cars), car = hit?.car;
   if (!car) { mk = hit?.make || ''; md = hit?.model || ''; group = null; filter = 'all'; q = ''; }
   if (sheet.open && !car) { openId = ''; sheet.close(); }
+  if (location.pathname === BASE + '/wants') return go('wants');
   if (car) openId = car.id;
   const path = location.pathname, state = history.state;
   go('cars'); if (car) { history.replaceState(state, '', path); open(car.id, false); }
 }
-addEventListener('popstate', () => { if (skip) { skip = false; return sync(); } if (cars.length) route(); });
+addEventListener('popstate', () => { if (skip) { skip = false; return sync(); } if (cars.length + wants.length) route(); });
 const shareCar = (c) => ({ url: location.origin + under(BASE, carPath(c, cars)), text: `${carTitle(c)}, in ${site()}`, image: `${location.origin}${has3d(c) ? `/models/${modelOf(c)}.jpg` : '/og-image.png'}` });
 function shareList() {
+  if (view === 'wants') return { url: `${location.origin}${BASE}/wants`, text: `${who.name}'s want list: ${many(wants.length)}`, image: `${location.origin}/og-image.png` };
   const m = view === 'cars' ? makeOf() : '', d = view === 'cars' ? md : '', l = m ? listed() : own(), face = m && [...l].sort(SORT.bought).find(has3d);
   return { url: location.origin + under(BASE, listPath(m, d)), text: `${m ? `${listTitle(sum(l), m, d)} in ` : ''}${site()}${m ? '' : `: ${sum(l)} ${sum(l) === 1 ? 'car' : 'cars'}`}`, image: `${location.origin}${face ? `/models/${modelOf(face)}.jpg` : '/og-image.png'}` };
 }
@@ -335,17 +337,17 @@ function results() {
 }
 async function save(items) {
   try {
-    const { saved } = await api('/items', 'POST', { items });
+    const { saved, got } = await api('/items', 'POST', { items });
     found = null; shots = []; if (sheet.open) sheet.close();
     await load(); tally(); filter = 'all'; q = mk = md = ''; group = null; sort = 'new'; go('cars');
-    const dup = saved.filter((s) => s.again).length; toast(`Added ${saved.length} ${saved.length === 1 ? 'car' : 'cars'}.${dup ? ` You already had ${dup} of them.` : ''}`); return true;
+    const dup = saved.filter((s) => s.again).length; toast(`Added ${saved.length} ${saved.length === 1 ? 'car' : 'cars'}.${dup ? ` You already had ${dup} of them.` : ''}${got ? ` ${got} came off your want list.` : ''}`); return true;
   } catch (e) { toast(say(e)); return false; }
 }
-function lookup(text, done) {
+function lookup(text, done, hand) {
   openSheet(`<div class="body"><h2>Look up a car</h2><div class="stack"><input type="search" id="lq" aria-label="Car name, year or release code" placeholder="Name, year or release code" value="${esc(text)}"></div><div id="hits" style="margin-top:10px"></div><button class="btn quiet" id="byhand">Not listed? Add it by hand</button></div>`);
   let t, last = 0; const hits = $('#hits');
   const look = async () => {
-    const n = ++last, v = $('#lq').value.trim(); if (v.length < 2) { hits.innerHTML = ''; return; }
+    if (!hits.isConnected) return; const n = ++last, v = $('#lq').value.trim(); if (v.length < 2) { hits.innerHTML = ''; return; }
     try {
       const { results: r } = await api('/search?q=' + encodeURIComponent(v)); if (n !== last || !hits.isConnected) return;
       hits.innerHTML = r.map((x, i) => `<button class="hit" data-i="${i}">${plate(x)}<span><h3>${esc(x.name)}</h3><p>${esc(x.series)}</p><p>${esc([x.variant !== '1st' ? x.variant + ' colour' : '', HUNT[x.hunt], x.exclusive && x.exclusive + ' exclusive', x.toy].filter(Boolean).join(', '))}</p></span>${pic(x, 200)}</button>`).join('') || '<p class="empty">Nothing found from 2015 to 2027.</p>';
@@ -353,7 +355,38 @@ function lookup(text, done) {
     } catch (e) { toast(say(e)); }
   };
   $('#lq').oninput = () => { clearTimeout(t); t = setTimeout(look, 250); }; look();
-  $('#byhand').onclick = () => form({ name: $('#lq').value }, (v) => done({ ...v, image: '', page: '', variant: '', hunt: '', exclusive: '' }));
+  $('#byhand').onclick = () => hand ? hand($('#lq').value) : form({ name: $('#lq').value }, (v) => done({ ...v, image: '', page: '', variant: '', hunt: '', exclusive: '' }));
+}
+
+/* ---------- want list ---------- */
+const about = (w) => [w.year || '', w.num ? `card ${w.num}/${w.total}` : '', w.series, HUNT[w.hunt]].filter(Boolean).join(', ');
+function wantsView() {
+  const n = wants.length, name = esc(who.name), shared = !owner || (who.visibility !== 'private' && !who.hidden);
+  main.innerHTML = `<div class="head"><h2>${owner ? 'Your want list' : `${name}'s want list`}</h2><p>${owner ? 'The cars you hope to get. Anyone buying you a gift is told when they photograph one.' : n ? 'Buying a gift? Any of these is a good choice.' : `${name} hasn't listed any cars yet.`}</p></div>
+  <div class="panel"><div class="stack">${owner ? `<button class="btn go" id="want">Add a car you want</button>${shared ? '<button class="btn" id="sharewants">Share your want list</button>' : '<p class="credit">Your collection is private, so nobody can see this list. <a href="/account">Change that</a></p>'}` : `<a class="btn go" href="${BASE}/gift">Check a car in the shop</a>`}</div></div>
+  <div class="list">${wants.map((w) => `<div class="wish">${pic(w, 320)}<div><h3>${esc(w.name)}</h3><p>${esc(about(w))}</p><span class="tag ${w.anyone ? 'hunt' : ''}">${w.anyone ? 'Any version is fine' : 'This one only'}</span>${w.note ? `<p class="say">“${esc(w.note)}”</p>` : ''}</div>${owner ? `<div class="two"><button class="btn" data-got="${esc(w.id)}">Got it</button><button class="btn" data-fix="${esc(w.id)}">Edit</button></div>` : ''}</div>`).join('')}</div>
+  ${owner && !n ? '<p class="empty">Nothing here yet. Add the cars you are looking for.</p>' : ''}`;
+  if (!owner) return;
+  const by = (id) => wants.find((w) => w.id === id);
+  $('#want').onclick = () => lookup('', wish, (name) => wish({ name }));
+  if ($('#sharewants')) $('#sharewants').onclick = () => shareSheet(shareList());
+  main.querySelectorAll('[data-fix]').forEach((b) => { b.onclick = () => wish(by(b.dataset.fix)); });
+  main.querySelectorAll('[data-got]').forEach((b) => { b.onclick = async () => {
+    const { id, note, anyone, added_at, ...car } = by(b.dataset.got); b.disabled = true;
+    try { await api('/items', 'POST', { items: [{ ...car, qty: 1, bought: today() }] }); if (!car.toy || !car.year) await api('/wants/' + id, 'DELETE'); await load(); tally(); wantsView(); toast(`${car.name} is now in your collection.`); } catch (e) { b.disabled = false; toast(say(e)); }
+  }; });
+}
+// Add a wanted car, or change one already on the list
+function wish(w) {
+  const have = !w.id && own().filter((c) => c.name === w.name);
+  openSheet(`${w.image ? pic(w, 640) : ''}<form class="body stack"><h2>${w.name && (w.id || w.toy) ? esc(w.name) : 'Add a car you want'}</h2>${w.id || w.toy ? `<p class="credit">${esc(about(w))}</p>` : `<label>Name, as printed on the card<input name="name" required maxlength="120" value="${esc(w.name)}"></label>`}
+  ${have?.length ? `<div class="ask">You already have ${sum(have) === 1 ? 'one' : sum(have)}: ${esc(have.map((c) => c.colour || c.year).join(', '))}.</div>` : ''}
+  <fieldset><legend>What should people buy?</legend><label class="choice"><input type="radio" name="anyone" value="" ${w.anyone ? '' : 'checked'}><span>This one only</span><span class="hint">The same colour and release${w.image ? ' as the picture' : ''}.</span></label><label class="choice"><input type="radio" name="anyone" value="1" ${w.anyone ? 'checked' : ''}><span>Any version</span><span class="hint">Any colour or year you don't already have.</span></label></fieldset>
+  <label>Note for gift buyers<input name="note" maxlength="140" value="${esc(w.note)}" placeholder="Optional. Anyone who can see your cars can read it."></label>
+  <button class="btn go">${w.id ? 'Save' : 'Add to want list'}</button>${w.id ? '<button type="button" class="btn quiet bad" id="unwant">Remove from want list</button>' : ''}</form>`);
+  const send = async (path, method, body, done) => { try { const r = await api(path, method, body); wants = r.wants; keep(); tally(); sheet.close(); go('wants'); toast(r.again ? 'That one is already on your list.' : done); } catch (e) { toast(say(e)); } };
+  $('form', sheet).onsubmit = (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); w.id ? send('/wants/' + w.id, 'PATCH', { note: v.note, anyone: !!v.anyone }, 'Saved') : send('/wants', 'POST', { ...w, ...v, anyone: !!v.anyone }, 'Added to your want list.'); };
+  if (w.id) $('#unwant').onclick = () => send('/wants/' + w.id, 'DELETE', undefined, 'Removed from your want list.');
 }
 
 /* ---------- navigation ---------- */
@@ -373,7 +406,7 @@ function go(v) {
   if (v !== 'cars') pruning = false;
   if (stopModel) { stopModel(); stopModel = null; }
   view = v; $('#nav').querySelectorAll('button').forEach((b) => (b.dataset.go === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  ({ cars: carsView, totals: totalsView, scan: scanView, model: modelView })[v](); scrollTo(0, 0); sync();
+  ({ cars: carsView, totals: totalsView, wants: wantsView, scan: scanView, model: modelView })[v](); scrollTo(0, 0); sync();
 }
 $('#nav').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go === 'cars') { group = null; mk = md = ''; pruning = false; } go(b.dataset.go); };
 async function start() {
