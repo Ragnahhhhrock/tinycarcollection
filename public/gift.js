@@ -39,14 +39,22 @@ async function run(file) {
 const pic = (c) => { const u = /^TC\d{3}$/.test(c.id) ? `/cars/${c.id}.webp` : c.image ? `${c.image}/revision/latest/scale-to-width-down/400` : ''; return u ? `<img alt="${NAME}'s ${esc(c.name)}" referrerpolicy="no-referrer" src="${esc(u)}">` : ''; };
 // The wanted car, with the collector's own note to whoever is buying
 const wish = (w, title) => `<div class="his"><p>${title}</p><div><figure>${pic(w)}<figcaption>${esc([w.name, w.year || ''].filter(Boolean).join(', '))}${w.anyone ? '. Any version is fine.' : ''}</figcaption></figure></div>${w.note ? `<p class="said">${NAME} says: “${esc(w.note)}”</p>` : ''}</div>`;
-// The photo they just took, stamped with the answer. One car gets one big stamp; several get a stamp on each.
-const STAMP = { yes: ['Yes', `${he} ${has} it`], no: ['No', `${he} ${hasnt} it`], want: ['Wanted', 'Buy it'], unsure: ['Not sure', 'Look below'] };
+// The photo they just took, stamped with two answers: in the collection, and on the want list.
+// One car gets one big stamp; several get a small stamp on each.
+const MARK = {
+  yes: '<svg viewBox="0 0 24 24"><path d="M4 13l5.5 6L20 5"/></svg>',
+  no: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>',
+  maybe: '<em>?</em>',
+};
+const facts = (c) => ({
+  yes: ['yes', 'no'], no: ['no', 'no'], want: [c.match ? 'yes' : 'no', 'yes'],
+  unsure: ['maybe', c.want && c.match ? 'yes' : 'maybe'],
+}[c.verdict]);
 function stamped(cars, photo) {
-  const one = cars.length === 1;
+  const one = cars.length === 1, words = one ? ['In collection', 'On want list'] : ['Have', 'Want'];
   const stamp = (c) => {
     const at = one ? { x: 50, y: 42 } : c.at; if (!at) return '';
-    const [word, line] = STAMP[c.verdict];
-    return `<span class="stamp ${c.verdict}" style="left:clamp(var(--in),${+at.x}%,100% - var(--in));top:clamp(26px,${+at.y}%,100% - 26px)"><b>${word}</b>${one ? `<i>${line}</i>` : ''}</span>`;
+    return `<span class="stamp ${c.verdict}" style="left:clamp(var(--in),${+at.x}%,100% - var(--in));top:clamp(var(--up),${+at.y}%,100% - var(--up))">${facts(c).map((f, i) => `<b>${words[i]}</b>${MARK[f]}`).join('')}</span>`;
   };
   return `<div class="shot${one ? ' one' : ''}"><div><img alt="Your photo" src="${photo}"><div aria-hidden="true">${cars.map(stamp).join('')}</div></div></div>`;
 }

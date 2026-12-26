@@ -466,17 +466,16 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{font-weight:600
 .shot{background:var(--ink);text-align:center;margin:0 calc(50% - 50vw)}
 .shot>div{display:inline-block;position:relative;vertical-align:top;overflow:hidden;max-width:100%}
 .shot img{display:block;max-width:100%;max-height:58dvh}
-.stamp{--in:38px;position:absolute;transform:translate(-50%,-50%) rotate(-9deg);padding:3px 9px 5px;border-radius:7px;background:#1c6b43;color:#fff;box-shadow:0 0 0 2px #fff,0 3px 12px #0008;text-align:center;white-space:nowrap;animation:stamp .28s ease-in both}
-.stamp b{display:block;font:800 27px/1 var(--wide);text-transform:uppercase}
-.stamp i{display:block;font-style:normal;font-weight:600;font-size:17px;line-height:1.2;margin-top:4px}
+.stamp{--in:49px;--up:34px;position:absolute;transform:translate(-50%,-50%) rotate(-7deg);display:grid;grid-template-columns:auto auto;align-items:center;gap:2px min(6px,1.2vw);padding:5px min(8px,1.8vw);border-radius:7px;background:#1c6b43;color:#fff;box-shadow:0 0 0 2px #fff,0 3px 12px #0008;text-align:left;white-space:nowrap;animation:stamp .28s ease-in both}
+.stamp b{font:800 min(20px,4.6vw)/1 var(--wide);text-transform:uppercase}
+.stamp svg,.stamp em{width:min(20px,4.6vw);height:min(20px,4.6vw);stroke-width:4.5}.stamp em{font:800 23px/20px var(--wide);text-align:center}
 .stamp.yes{background:var(--have);color:var(--ink);box-shadow:0 0 0 2px var(--ink),0 3px 12px #0008}
-.stamp.want b{color:var(--have)}.stamp.unsure{background:#fff;color:var(--ink);box-shadow:0 0 0 2px var(--ink),0 3px 12px #0008}
-.stamp.want,.stamp.unsure{--in:48px}.stamp.want b,.stamp.unsure b{font-size:21px}
-.one .stamp{--in:0px;padding:10px 22px 13px;border-radius:12px;outline:3px solid currentColor;outline-offset:-9px}
-.one .stamp b{font-size:92px;line-height:.9}.one .stamp.want b,.one .stamp.unsure b{font-size:58px}
+.stamp.unsure{background:#fff;color:var(--ink);box-shadow:0 0 0 2px var(--ink),0 3px 12px #0008}
+.one .stamp{--in:0px;--up:0px;font-size:min(38px,4.9dvh,9.4vw);gap:.2em .36em;padding:.52em .58em;border-radius:12px;outline:3px solid currentColor;outline-offset:-9px}
+.one .stamp b{font-size:1em}.one .stamp svg{width:1.1em;height:1.1em}.one .stamp em{font-size:1.2em;width:.92em;height:.92em;line-height:.92}
 /* one car: the stamp already says it, so the word below is only read aloud */
 .one+.verdict .big{padding:14px 16px}.one+.verdict .big b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.one+.verdict .big p{margin:0}
-@keyframes stamp{from{opacity:0;transform:translate(-50%,-50%) rotate(-9deg) scale(1.9)}}
+@keyframes stamp{from{opacity:0;transform:translate(-50%,-50%) rotate(-7deg) scale(1.9)}}
 @media(prefers-reduced-motion:reduce){.stamp{animation:none}}
 .his .said{margin:10px 0 0;background:var(--haze);border-radius:var(--r);padding:10px 12px;font-weight:600}
 /* how it works: the animation is drawn at 360 by 640 and scaled to its box */
