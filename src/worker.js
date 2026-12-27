@@ -249,7 +249,7 @@ export default {
     const asset = shell || await env.ASSETS.fetch(car ? new Request(new URL('/3d', url)) : /^\/3d\/?$/.test(url.pathname) ? new Request(new URL('/not-found', url)) : req);
     const res = car ? new Response((await asset.text()).replace(/{{(name|slug|id|car)}}/g, (_, k) => ({ name: car.name, slug: want, id: car.id, car: JSON.stringify(car) })[k].replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`)), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(asset.body, asset);
     const h = res.headers;
-    h.set('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://static.wikia.nocookie.net https://30products30days.com; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    h.set('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://static.wikia.nocookie.net https://30products30days.com https://sea.marcusholmes.me; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer'); h.set('x-robots-tag', 'noindex');
     h.set('strict-transport-security', 'max-age=31536000'); h.set('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
     return res;
