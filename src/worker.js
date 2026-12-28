@@ -189,6 +189,8 @@ async function api(req, env, url) {
 }
 
 const HTML = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' };
+// Kept out of search engines: sign-in pages, and collections that are link only, private or hidden
+const UNLISTED = { ...HTML, 'x-robots-tag': 'noindex' }, QUIET = new Set(['/signin', '/recover', '/account']);
 const goTo = (to) => new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store' } });
 const ACCOUNT = { '/join': ['Start your own collection', 'Free. Photograph your cars or look them up, then share the list.'], '/signin': ['Sign in', 'Sign in to your Tiny Car Collection.'], '/recover': ['Reset your password', 'Use your recovery code to set a new password.'], '/account': ['Your account', 'Your collection settings.'], '/collectors': ['Collectors', 'Browse the collections people have shared.'] };
 
@@ -199,26 +201,26 @@ async function page(req, env, url) {
   if (!['GET', 'HEAD'].includes(req.method) || full.includes('.')) return null;
   const open = () => { ready ||= setup(db).catch((e) => { ready = null; throw e; }); return ready; };
   const asset = async (p) => (await env.ASSETS.fetch(new Request(new URL(p, url)))).text();
-  if (ACCOUNT[full]) return new Response(preview(await asset('/account'), { title: `${ACCOUNT[full][0]} | Tiny Car Collection`, desc: ACCOUNT[full][1], path: full }), { headers: HTML });
+  if (ACCOUNT[full]) return new Response(preview(await asset('/account'), { title: `${ACCOUNT[full][0]} | Tiny Car Collection`, desc: ACCOUNT[full][1], path: full }), { headers: QUIET.has(full) ? UNLISTED : HTML });
   // Where the home screen icon opens: your own collection if you have one
   if (full === '/me') { await open(); const me = await signedIn(req, db); return goTo(me ? home(me.username) || '/' : '/'); }
   const [, name, rest] = /^\/u\/([a-z0-9-]+)(\/.*)?$/.exec(full) || [];
   const path = name ? rest || '/' : full, base = name ? home(name) : '';
   if (name === ADMIN) return goTo(path + url.search);
   if (!name && path !== '/' && path !== '/wants' && !MAKES.some((m) => path.split('/')[1] === makePath(m).slice(1))) return null;
-  let cars = name ? [] : seed, whose = 'Malcolm';
+  let cars = name ? [] : seed, whose = 'Malcolm', headers = HTML;
   try {
     await open();
-    if (name) { const who = await visible(db, name, await signedIn(req, db)); if (!who) return null; whose = who.name; }
+    if (name) { const who = await visible(db, name, await signedIn(req, db)); if (!who) return null; whose = who.name; if (who.visibility !== 'public' || who.hidden) headers = UNLISTED; }
     if (path !== '/gift') cars = (await db.prepare('SELECT id, toy, name, year, num, total, series, colour, wiki_colour, type, qty, bought, added_at FROM items WHERE owner = ?').bind(name || ADMIN).all()).results.map(twin);
   } catch (e) { console.log('page', e.message); if (name) throw e; }
   if (path === '/gift') {
     const html = preview(await asset('/gift'), { title: `Does ${whose} have this car?`, desc: 'In a shop? Take a photo of the car and get a yes or no.', path: base + path });
-    return new Response(html.replace('<main id="main"', () => `<main id="main" data-user="${name}" data-name="${whose.replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`)}"`), { headers: HTML });
+    return new Response(html.replace('<main id="main"', () => `<main id="main" data-user="${name}" data-name="${whose.replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`)}"`), { headers });
   }
   if (path === '/wants') {
     if (url.pathname !== base + path) return goTo(base + path + url.search);
-    return new Response(preview(await asset('/'), { title: `${whose}'s want list`, desc: `The cars ${whose} is hoping for. Buying a gift? Pick one of these.`, path: base + path }), { headers: HTML });
+    return new Response(preview(await asset('/'), { title: `${whose}'s want list`, desc: `The cars ${whose} is hoping for. Buying a gift? Pick one of these.`, path: base + path }), { headers });
   }
   let hit = path === '/' ? { make: '', model: '' } : find(path, cars);
   if (!hit || hit.missing) {
@@ -233,7 +235,7 @@ async function page(req, env, url) {
   const about = c ? { title: carTitle(c), desc: `${[c.year, c.type === 'Mainline' ? '' : c.type, c.num ? `card ${c.num}/${c.total}` : '', c.series].filter(Boolean).join(', ')}. ${c.qty ? 'In' : 'Once in'} ${site}.` }
     : hit.make ? { title: `${listTitle(n, hit.make, hit.model)} in ${site}`, desc: 'See each one, with its photo, release details and 3D model.' }
       : { title: site, desc: `${n} Hot Wheels ${n === 1 ? 'car' : 'cars'}. Browse by make and model, or check if ${name ? 'they already have' : 'he already has'} one.` };
-  return new Response(preview(await asset('/'), { ...about, path: to, image: face && has3d(face) ? `/models/${modelOf(face)}.jpg` : '', alt: face ? `${carTitle(face)}, shown as a 3D model` : '' }), { headers: HTML });
+  return new Response(preview(await asset('/'), { ...about, path: to, image: face && has3d(face) ? `/models/${modelOf(face)}.jpg` : '', alt: face ? `${carTitle(face)}, shown as a 3D model` : '' }), { headers });
 }
 
 export default {
@@ -250,7 +252,7 @@ export default {
     const res = car ? new Response((await asset.text()).replace(/{{(name|slug|id|car)}}/g, (_, k) => ({ name: car.name, slug: want, id: car.id, car: JSON.stringify(car) })[k].replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`)), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(asset.body, asset);
     const h = res.headers;
     h.set('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://static.wikia.nocookie.net https://30products30days.com https://sea.marcusholmes.me; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
-    h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer'); h.set('x-robots-tag', 'noindex');
+    h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer');
     h.set('strict-transport-security', 'max-age=31536000'); h.set('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
     return res;
   },

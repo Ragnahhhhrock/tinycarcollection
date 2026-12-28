@@ -48,6 +48,7 @@ The "Number Plate" design: each car leads with its card number on a blue plate. 
 - Anyone can join with a username and password at `/join`. No email is asked for: a one-time recovery code replaces "forgot password". Passwords are stored as salted PBKDF2 hashes, and sign-in is an HttpOnly cookie that lasts 180 days.
 - Malcolm's collection stays at `/`. Everyone else's is at `/u/<username>`, with the same make, model, car and `/gift` pages underneath.
 - Each collection is listed for everyone, link only (the start setting) or private. Private and hidden collections give a 404. Notes and scan photos are only ever sent to their owner.
+- Search engines can index Malcolm's pages and public collections. Link-only and hidden collections, and the sign-in pages, are sent with `noindex`.
 - `/collectors` lists the public ones. Malcolm also sees a Hide button there.
 - Cars are rows in `items` with an `owner`. Every change is checked against the signed-in owner.
 - Members' scans and gift checks use this site's Claude API key. The caps are in `wrangler.toml` (`MEMBER_SCANS_PER_DAY` and the lines after it); set them to 0 to turn scanning off for members. Malcolm has no daily scan cap.

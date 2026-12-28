@@ -5,7 +5,7 @@ let ip = 1;
 const call = async (path, { as, method = 'GET', body, headers = {} } = {}) => {
   const r = await fetch(B + path, { method, redirect: 'manual', headers: { ...(as ? { cookie: as } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body && JSON.stringify(body) });
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = null; }
-  return { s: r.status, j, t, to: r.headers.get('location'), c: r.headers.get('set-cookie')?.split(';')[0], raw: r.headers.get('set-cookie') };
+  return { s: r.status, j, t, to: r.headers.get('location'), c: r.headers.get('set-cookie')?.split(';')[0], raw: r.headers.get('set-cookie'), robots: r.headers.get('x-robots-tag') };
 };
 const ok = (n) => console.log('ok', n);
 const car = { toy: 'JBB15', year: 2025, num: 214, total: 250, name: '2013 SRT Viper', series: 'Then and Now', colour: 'White', note: 'secret note', bought: '2026-12-01', photo_jpeg: 'aGVsbG8=', owner: 'malcolm', id: 'TC001' };
@@ -33,6 +33,11 @@ assert.ok(!(await call('/api/collectors')).t.includes(A)); await call('/api/me',
 const page = await call('/u/' + A); assert.equal(page.s, 200); assert.ok(page.t.includes('Ann &#60;b&#62;') && !page.t.includes('Ann <b>'));
 const gift = await call(`/u/${A}/gift`); assert.ok(gift.t.includes(`data-user="${A}"`) && !gift.t.includes('Ann <b>') && !/Malcolm have/.test(gift.t));
 assert.equal((await call('/u/malcolm/porsche')).to, '/porsche'); assert.equal((await call('/me', { as: a.c })).to, '/u/' + A); assert.equal((await call('/me')).to, '/'); ok('pages, names escaped');
+// Search engines: public pages only
+const hidden = async (p, as) => { const r = await call(p, { as }); assert.equal(r.s, 200, p); assert.ok(!/name="robots"/.test(r.t), p); return r.robots === 'noindex'; };
+for (const p of ['/', '/porsche', '/wants', '/gift', '/3d/83-chevy-silverado', '/join', '/collectors', '/privacy', `/u/${A}`, `/u/${A}/gift`, `/u/${A}/wants`]) assert.equal(await hidden(p), false, p);
+for (const p of ['/signin', '/recover', '/account', `/u/${C}`, `/u/${C}/gift`, `/u/${C}/wants`]) assert.equal(await hidden(p), true, p);
+ok('search engines get public pages only');
 // Want list
 const wish = { toy: 'ZZZ99', year: 2026, name: 'Wanted <i>Car', num: 5, total: 250, note: ' any   shop ', anyone: false, owner: 'malcolm', id: 'W1', image: 'https://evil.example/x.jpg' };
 for (const [as, s] of [[undefined, 401], [a.c, 200]]) assert.equal((await call('/api/wants', { as, method: 'POST', body: wish })).s, s);
