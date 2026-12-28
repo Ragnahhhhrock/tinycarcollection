@@ -8,6 +8,7 @@ import { find, under, carPath, makePath, listPath, carTitle, listTitle } from '.
 import { make, model, MAKES } from '../public/groups.js';
 import { preview } from './preview.js';
 import { listing, wantsListing, put, addresses, sitemap } from './listing.js';
+import { gaTag } from './ga.js';
 import { ADMIN, account, tables, signedIn, visible, show, home, spend, refund } from './auth.js';
 
 const json = (o, status = 200, cookie) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...(cookie ? { 'set-cookie': cookie } : {}) } });
@@ -264,9 +265,10 @@ export default {
     const asset = shell || await env.ASSETS.fetch(car ? new Request(new URL('/3d', url)) : /^\/3d\/?$/.test(url.pathname) ? new Request(new URL('/not-found', url)) : req);
     const res = car ? new Response((await asset.text()).replace(/{{(name|slug|id|car)}}/g, (_, k) => ({ name: car.name, slug: want, id: car.id, car: JSON.stringify(car) })[k].replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`)), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(asset.body, asset);
     const h = res.headers;
-    h.set('content-security-policy', "default-src 'self'; img-src 'self' data: blob: https://static.wikia.nocookie.net https://30products30days.com https://sea.marcusholmes.me; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    h.set('content-security-policy', "default-src 'self'; script-src 'self' https://www.googletagmanager.com; img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com https://static.wikia.nocookie.net https://30products30days.com https://sea.marcusholmes.me; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-ancestors 'none'; base-uri 'none'");
     h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer');
     h.set('strict-transport-security', 'max-age=31536000'); h.set('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
-    return res;
+    const tag = h.get('content-type')?.startsWith('text/html') && gaTag(env.GA_ID, url.pathname);
+    return tag ? new HTMLRewriter().on('head', { element(e) { e.append(tag, { html: true }); } }).transform(res) : res;
   },
 };

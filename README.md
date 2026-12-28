@@ -31,6 +31,12 @@ The database (`tinycarcollection`, D1) already exists and is named in `wrangler.
 ## Credits
 Release details and pictures come from Hot Wheels Wiki contributors. Wiki pictures are loaded from the wiki, not copied here. This is a personal project, not connected with Mattel.
 
+## Analytics
+
+- Stupidly Easy Analytics is an image on each page.
+- Google Analytics is `public/ga.js`. The Worker adds it when the `GA_ID` secret is set, except on `/u/<username>` pages (`src/ga.js`): Google's script sends the real address by itself, which would give away usernames.
+- Keep "Enhanced measurement" off for the web stream in Google Analytics. `ga.js` already counts moves inside the app, so they would be counted twice, and it would send the targets of share links.
+
 ## Look
 
 The "Number Plate" design: each car leads with its card number on a blue plate. Tokens are at the top of `public/style.css`. Type is Saira and Saira Condensed (SIL Open Font License), served from `public/fonts`.

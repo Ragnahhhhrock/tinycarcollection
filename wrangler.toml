@@ -45,3 +45,4 @@ enabled = true
 # Secrets (set in the Cloudflare dashboard, never here):
 #   ANTHROPIC_API_KEY  Claude API key
 #   APP_PASSCODE       Malcolm's password (username: malcolm)
+#   GA_ID              Google Analytics measurement ID (G-...). Without it, the tag is left off
