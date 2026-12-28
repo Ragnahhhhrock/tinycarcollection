@@ -37,7 +37,13 @@ assert.equal((await call('/u/malcolm/porsche')).to, '/porsche'); assert.equal((a
 const hidden = async (p, as) => { const r = await call(p, { as }); assert.equal(r.s, 200, p); assert.ok(!/name="robots"/.test(r.t), p); return r.robots === 'noindex'; };
 for (const p of ['/', '/porsche', '/wants', '/gift', '/3d/83-chevy-silverado', '/join', '/collectors', '/privacy', `/u/${A}`, `/u/${A}/gift`, `/u/${A}/wants`]) assert.equal(await hidden(p), false, p);
 for (const p of ['/signin', '/recover', '/account', `/u/${C}`, `/u/${C}/gift`, `/u/${C}/wants`]) assert.equal(await hidden(p), true, p);
-ok('search engines get public pages only');
+const map = (await call('/sitemap.xml')).t; assert.ok(map.includes(`/u/${A}<`) && !map.includes(C) && map.includes('/3d/83-chevy-silverado<'));
+const locs = [...map.matchAll(/<loc>https:\/\/[^/]+([^<]*)/g)].map((m) => m[1] || '/'); assert.ok(locs.length > 400, locs.length);
+for (const p of locs) assert.equal(await hidden(p), false, p);
+const plainPage = (await call('/')).t; for (const m of plainPage.matchAll(/<li><a href="([^"]+)"/g)) assert.ok(locs.includes(m[1]), m[1]);
+assert.equal([...plainPage.matchAll(/<li><a /g)].length, locs.filter((p) => p.split('/').length === 4 && !p.startsWith('/u/')).length);
+assert.ok((await call('/u/' + A)).t.includes('<li><a href="/u/' + A) && !(await call('/u/' + A)).t.includes('secret note'));
+assert.equal((await call('/api/items')).robots, 'noindex'); ok('search engines get public pages only, and every address in the sitemap works');
 // Want list
 const wish = { toy: 'ZZZ99', year: 2026, name: 'Wanted <i>Car', num: 5, total: 250, note: ' any   shop ', anyone: false, owner: 'malcolm', id: 'W1', image: 'https://evil.example/x.jpg' };
 for (const [as, s] of [[undefined, 401], [a.c, 200]]) assert.equal((await call('/api/wants', { as, method: 'POST', body: wish })).s, s);

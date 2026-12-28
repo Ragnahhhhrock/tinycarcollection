@@ -7,9 +7,10 @@ import { slug, has3d, modelOf } from '../public/slug.js';
 import { find, under, carPath, makePath, listPath, carTitle, listTitle } from '../public/paths.js';
 import { make, model, MAKES } from '../public/groups.js';
 import { preview } from './preview.js';
+import { listing, wantsListing, put, addresses, sitemap } from './listing.js';
 import { ADMIN, account, tables, signedIn, visible, show, home, spend, refund } from './auth.js';
 
-const json = (o, status = 200, cookie) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...(cookie ? { 'set-cookie': cookie } : {}) } });
+const json = (o, status = 200, cookie) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...(cookie ? { 'set-cookie': cookie } : {}) } });
 const COLS = ['id', 'toy', 'name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'wiki_colour', 'type', 'qty', 'hunt', 'exclusive', 'variant', 'image', 'page', 'designer', 'debut', 'produced', 'wheels', 'decoration', 'base', 'windows', 'interior', 'country', 'check_note', 'photos', 'note', 'added_at', 'bought', 'bought_by', 'gone', 'gone_at', 'owner'];
 const EDIT = ['name', 'year', 'num', 'total', 'series', 'series_no', 'colour', 'type', 'qty', 'hunt', 'check_note', 'note', 'toy', 'image', 'page', 'variant', 'exclusive', 'bought', 'bought_by', 'gone', 'gone_at', 'wiki_colour', 'designer', 'debut', 'produced', 'wheels', 'decoration', 'base', 'windows', 'interior', 'country'];
 const NUMS = new Set(['year', 'num', 'total', 'qty', 'bought_by', 'gone']);
@@ -212,7 +213,7 @@ async function page(req, env, url) {
   try {
     await open();
     if (name) { const who = await visible(db, name, await signedIn(req, db)); if (!who) return null; whose = who.name; if (who.visibility !== 'public' || who.hidden) headers = UNLISTED; }
-    if (path !== '/gift') cars = (await db.prepare('SELECT id, toy, name, year, num, total, series, colour, wiki_colour, type, qty, bought, added_at FROM items WHERE owner = ?').bind(name || ADMIN).all()).results.map(twin);
+    if (path !== '/gift') cars = (await db.prepare('SELECT id, toy, name, year, num, total, series, series_no, colour, wiki_colour, type, qty, hunt, designer, wheels, decoration, base, windows, interior, country, bought, added_at FROM items WHERE owner = ?').bind(name || ADMIN).all()).results.map(twin);
   } catch (e) { console.log('page', e.message); if (name) throw e; }
   if (path === '/gift') {
     const html = preview(await asset('/gift'), { title: `Does ${whose} have this car?`, desc: 'In a shop? Take a photo of the car and get a yes or no.', path: base + path });
@@ -220,7 +221,8 @@ async function page(req, env, url) {
   }
   if (path === '/wants') {
     if (url.pathname !== base + path) return goTo(base + path + url.search);
-    return new Response(preview(await asset('/'), { title: `${whose}'s want list`, desc: `The cars ${whose} is hoping for. Buying a gift? Pick one of these.`, path: base + path }), { headers });
+    const wants = await wantsOf(db, name || ADMIN).catch((e) => { console.log('wants', e.message); return []; });
+    return new Response(preview(put(await asset('/'), wantsListing(wants, whose)), { title: `${whose}'s want list`, desc: `The cars ${whose} is hoping for. Buying a gift? Pick one of these.`, path: base + path }), { headers });
   }
   let hit = path === '/' ? { make: '', model: '' } : find(path, cars);
   if (!hit || hit.missing) {
@@ -235,7 +237,17 @@ async function page(req, env, url) {
   const about = c ? { title: carTitle(c), desc: `${[c.year, c.type === 'Mainline' ? '' : c.type, c.num ? `card ${c.num}/${c.total}` : '', c.series].filter(Boolean).join(', ')}. ${c.qty ? 'In' : 'Once in'} ${site}.` }
     : hit.make ? { title: `${listTitle(n, hit.make, hit.model)} in ${site}`, desc: 'See each one, with its photo, release details and 3D model.' }
       : { title: site, desc: `${n} Hot Wheels ${n === 1 ? 'car' : 'cars'}. Browse by make and model, or check if ${name ? 'they already have' : 'he already has'} one.` };
-  return new Response(preview(await asset('/'), { ...about, path: to, image: face && has3d(face) ? `/models/${modelOf(face)}.jpg` : '', alt: face ? `${carTitle(face)}, shown as a 3D model` : '' }), { headers });
+  return new Response(preview(put(await asset('/'), listing({ cars, hit, base, whose })), { ...about, path: to, image: face && has3d(face) ? `/models/${modelOf(face)}.jpg` : '', alt: face ? `${carTitle(face)}, shown as a 3D model` : '' }), { headers });
+}
+
+// Lists every public page for search engines. Only collections their owners made public are in it.
+async function siteMap(db) {
+  ready ||= setup(db).catch((e) => { ready = null; throw e; }); await ready;
+  const [cars, others] = await db.batch([
+    db.prepare('SELECT id, toy, name, colour, wiki_colour, qty, added_at FROM items WHERE owner = ?').bind(ADMIN),
+    db.prepare("SELECT username FROM users WHERE visibility = 'public' AND hidden = 0 AND username <> ? AND EXISTS (SELECT 1 FROM items WHERE owner = users.username AND qty > 0) ORDER BY username LIMIT 5000").bind(ADMIN),
+  ]);
+  return new Response(sitemap(addresses(cars.results, seed.filter(has3d).map(slug), others.results.map((u) => u.username))), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 }
 
 export default {
@@ -244,6 +256,7 @@ export default {
     if (url.pathname.startsWith('/api/')) {
       try { return await api(req, env, url); } catch (e) { console.log('error', e.stack || e); return json({ error: e.code || 'server' }, e.status || (e.code ? 502 : 500)); }
     }
+    if (url.pathname === '/sitemap.xml') { try { return await siteMap(env.DB); } catch (e) { console.log('sitemap', e.stack || e); return new Response('Try again later', { status: 503 }); } }
     // Shareable 3D page for one car, with its name in the link preview
     const want = /^\/3d\/([a-z0-9-]+)\/?$/.exec(url.pathname)?.[1];
     const car = want && seed.find((c) => slug(c) === want);

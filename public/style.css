@@ -524,3 +524,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{font-weight:600
 .howbig{width:min(100vw,calc((100dvh - 76px)*.5625));max-height:100dvh;border-radius:12px;margin:auto;overflow:hidden}
 .howbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px}.howbig .stagebox{cursor:pointer}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* The plain list a page shows until the app starts */
+.listing{background:#fff;padding-bottom:24px}.listing .head{padding-top:18px}.listing .crumbs{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;padding:12px 16px}.listing a{color:var(--plate);font-weight:600}
+.listing ul{list-style:none;margin:0;padding:0}.listing li{padding:11px 16px;border-top:1px solid var(--line)}.listing li span{display:block;font-size:15px;color:var(--soft)}.listing h3{font-size:23px;padding:18px 16px 8px}
+.listing img{display:block;width:min(100% - 32px,360px);height:auto;margin:4px 16px 16px;border-radius:10px}.listing dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:0;padding:4px 16px 12px}.listing dt{color:var(--soft)}.listing dd{margin:0}

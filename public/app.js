@@ -416,7 +416,8 @@ async function start() {
   try { await load(); }
   catch (e) {
     if (e.message === 'no_collection') store.set(SAVED, null);
-    main.innerHTML = `<div class="empty"><p>${esc(say(e))}</p><button class="btn" id="retry">Try again</button></div>`; $('#retry').onclick = start; return;
+    // Keep the plain list the page came with, if there is one
+    main.innerHTML = `<div class="empty"><p>${esc(say(e))}</p><button class="btn" id="retry">Try again</button></div>${e.message !== 'no_collection' && $('.listing', main)?.outerHTML || ''}`; $('#retry').onclick = start; return;
   }
   const scanNow = location.hash === '#scan'; if (scanNow) { history.replaceState(null, '', location.pathname); view = 'scan'; }
   $('#nav').hidden = false; tally(); if (view === 'cars') route(); else go(view);
